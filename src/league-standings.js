@@ -190,36 +190,16 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     if (!canManage()) return '';
     return '<section class="ls-admin">' +
       '<div class="ls-admin-heading"><div><span class="ls-kicker">STAFF TOOLS</span><h3>Manage this competition</h3></div></div>' +
-      '<details class="ls-admin-block"><summary>Add a competition</summary>' +
-      '<form id="ls-competition-form" class="ls-form-grid">' +
-      '<label>Age group<input name="age_group" required placeholder="U8"></label>' +
-      '<label>Division<input name="division" required placeholder="Division 3"></label>' +
-      '<label>Season<input name="season" required placeholder="2026"></label>' +
-      '<label class="ls-wide">Official SYL link (optional)<input name="source_url" type="url" placeholder="https://www.syl.sg/league?..."></label>' +
-      '<button class="ls-primary ls-wide" type="submit">Create competition</button></form></details>' +
-      '<details class="ls-admin-block"><summary>Add or update a team standing</summary>' +
-      '<form id="ls-standing-form" class="ls-form-grid">' +
-      '<label class="ls-wide">Team name<input name="team_name" required placeholder="Gaulois Aerion Warriors"></label>' +
-      '<label>Played<input name="played" type="number" min="0" value="0" required></label>' +
-      '<label>Won<input name="won" type="number" min="0" value="0" required></label>' +
-      '<label>Drawn<input name="drawn" type="number" min="0" value="0" required></label>' +
-      '<label>Lost<input name="lost" type="number" min="0" value="0" required></label>' +
-      '<label>Goals For<input name="goals_for" type="number" min="0" value="0" required></label>' +
-      '<label>Goals Against<input name="goals_against" type="number" min="0" value="0" required></label>' +
-      '<label>Points<input name="points" type="number" min="0" value="0" required></label>' +
-      '<button class="ls-primary ls-wide" type="submit">Save team standing</button></form>' +
-      '<p class="ls-help">Saving the same team name again updates its row in this competition.</p></details>' +
-      '<details class="ls-admin-block"><summary>Import standings from CSV</summary>' +
-      '<p class="ls-help">Required headers: Team, Played, Won, Drawn, Lost, Goals For, Goals Against, Points. Goal Difference is optional and will be calculated if omitted.</p>' +
-      '<form id="ls-csv-form"><input type="file" id="ls-csv-file" accept=".csv,text/csv" required><button class="ls-primary" type="submit">Import CSV</button></form></details>' +
-      '<details class="ls-admin-block"><summary>Add a fixture or result</summary>' +
+      '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition.</p>' +
+      '<details class="ls-admin-block" open><summary>Add a fixture or result</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
       '<label>Date<input name="match_date" type="date" required></label>' +
-      '<label>Home team<input name="home_team" required></label>' +
-      '<label>Away team<input name="away_team" required></label>' +
+      '<label>Home team<input name="home_team" required placeholder="Home team name"></label>' +
+      '<label>Away team<input name="away_team" required placeholder="Away team name"></label>' +
       '<label>Home score<input name="home_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
       '<label>Away score<input name="away_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
       '<button class="ls-primary ls-wide" type="submit">Save fixture / result</button></form></details>' +
+      '<p class="ls-help">Points system: 3 for a win, 1 for a draw, 0 for a loss. Enter all results for the season to produce a complete and accurate table.</p>' +
       '</section>';
   }
 
@@ -337,7 +317,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     }
     const { error } = await supabase.from('syl_matches').insert(payload);
     if (error) return showMessage('Unable to save fixture/result: ' + error.message);
-    showMessage('Fixture/result saved. Update or import the standings separately after the official table is updated.');
+    showMessage('Fixture/result saved. The league table has been recalculated automatically.');
     rootRefresh();
   }
 
