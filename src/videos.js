@@ -214,6 +214,12 @@ export function initVideoPortal({
     isLoading = false
     if (error) throw error
     videos = data || []
+    if (getProfile()?.role === 'coach') {
+      const assignedNames = new Set(
+        getTeams().filter(team => team.is_active !== false).map(team => team.name)
+      )
+      videos = videos.filter(video => assignedNames.has(video.team_name))
+    }
   }
 
   async function renderVideos() {
@@ -263,6 +269,10 @@ export function initVideoPortal({
 
     if (!payload.title || !payload.team_name || !payload.recorded_on) {
       throw new Error('Please complete the title, team and recording date.')
+    }
+    if (getProfile()?.role === 'coach' &&
+        !getTeams().some(team => team.is_active !== false && team.name === payload.team_name)) {
+      throw new Error('You can only add videos for your assigned teams.')
     }
 
     let result
