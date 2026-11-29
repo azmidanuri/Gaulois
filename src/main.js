@@ -5,6 +5,8 @@ import { initTournamentPortal } from './tournament.js'
 import { initVideoPortal } from './videos.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
+import { initLeagueStandings } from './league-standings.js'
+import './league-standings.css'
 import { initTrialPortal } from './trials.js'
 
 const supabase = createClient(
@@ -602,6 +604,7 @@ function homePage() {
         ${menuCard('Fixtures & Results', 'trophy', 'fixtures')}
         ${menuCard('Matchday Squad', 'users', 'squads')}
         ${menuCard('Tournaments', 'calendar', 'tournaments')}
+        ${menuCard('SYL League Centre', 'trophy', 'league-standings')}
 
         ${canManage() ? `
           ${menuCard('Player Management', 'user', 'player-management')}
@@ -2610,6 +2613,14 @@ const videoPortal = initVideoPortal({
   showMessage
 })
 
+const leagueStandingsPortal = initLeagueStandings({
+  supabase,
+  canManage,
+  esc,
+  formatDate,
+  showMessage
+})
+
 // RENDERING
 
 async function render() {
@@ -2672,6 +2683,8 @@ async function render() {
       await squadsPage()
     } else if (currentPage === 'tournaments') {
       await tournamentPortal.renderTournamentPage()
+    } else if (currentPage === 'league-standings') {
+      root.innerHTML = await leagueStandingsPortal.render()
     } else if (currentPage === 'payment') {
       root.innerHTML = placeholderPage('Payment', 'credit', 'Payment information will be available here.')
     } else if (currentPage === 'videos') {
