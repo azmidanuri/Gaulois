@@ -311,7 +311,9 @@ Gaulois Aerion Academy`
         </section>
         <section class="trial-detail-card">
           <h3>After the trial</h3>
-          <p class="muted">Record attendance and coach feedback above. If the player is accepted, staff can contact the family with the academy's normal registration process.</p>
+          <p class="muted">Record attendance and coach feedback above, then copy a post-trial message for the parent. If the player is accepted, staff can contact the family with the academy's normal registration process.</p>
+          <button type="button" class="secondary-btn" data-action="trial-copy-post-email" data-id="${esc(selected.id)}">Copy post-trial email</button>
+          <button type="button" class="secondary-btn" data-action="trial-copy-post-whatsapp" data-id="${esc(selected.id)}">Copy post-trial WhatsApp</button>
         </section>
       </main>
     `
@@ -338,8 +340,28 @@ Gaulois Aerion Academy`
   async function copyMessage(id, type) {
     const selected = applications.find(item => item.id === id)
     if (!selected) return
-    const message = type === 'email'
+    const isPostTrial = type.startsWith('post-')
+    const channel = type.endsWith('email') ? 'email' : 'whatsapp'
+    if (isPostTrial && (!selected.attendance || selected.attendance === 'pending')) {
+      showMessage('Please record the trial attendance before preparing a post-trial message.')
+      return
+    }
+    const feedback = selected.coach_feedback
+      ? `Coach feedback: ${selected.coach_feedback}`
+      : 'The coach will share feedback and next steps with you.'
+    const outcome = selected.attendance === 'attended'
+      ? `Thank you for bringing ${selected.player_name} to the trial session. ${feedback} Our team will be in touch regarding the next steps.`
+      : `We noticed ${selected.player_name} was unable to attend the trial session. Please contact Gaulois Aerion Academy if you would like to arrange another session.`
+    const emailMessage = isPostTrial
       ? `Dear ${selected.parent_name},
+
+${outcome}
+
+Thank you for your interest in Gaulois Aerion Academy.
+
+Regards,
+Gaulois Aerion Academy`
+      : `Dear ${selected.parent_name},
 
 Thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy.
 
@@ -349,10 +371,14 @@ Our academy team will be in touch with any further details. Please wait for conf
 
 Regards,
 Gaulois Aerion Academy`
+    const whatsappMessage = isPostTrial
+      ? `Hi ${selected.parent_name}, ${outcome} Thank you, Gaulois Aerion Academy.`
       : `Hi ${selected.parent_name}, thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy. Requested session: ${selected.gender} ${selected.age_group}, ${selected.trial_day}, ${readableTime(selected.session_time)}. Our team will confirm the arrangements with you shortly. Thank you!`
+    const message = channel === 'email' ? emailMessage : whatsappMessage
     try {
       await navigator.clipboard.writeText(message)
-      showMessage(`${type === 'email' ? 'Email' : 'WhatsApp'} message copied. You can now paste and send it to the parent.`)
+      const label = isPostTrial ? 'Post-trial' : 'Trial registration'
+      showMessage(`${label} ${channel} message copied. You can now paste and send it to the parent.`)
     } catch (error) {
       showMessage('Could not copy the message. Please try again or copy it manually.')
     }
@@ -375,6 +401,8 @@ Gaulois Aerion Academy`
       await rerender()
     } else if (action === 'trial-copy-email' || action === 'trial-copy-whatsapp') {
       await copyMessage(target.dataset.id, action === 'trial-copy-email' ? 'email' : 'whatsapp')
+    } else if (action === 'trial-copy-post-email' || action === 'trial-copy-post-whatsapp') {
+      await copyMessage(target.dataset.id, action === 'trial-copy-post-email' ? 'post-email' : 'post-whatsapp')
     }
   })
 
