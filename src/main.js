@@ -38,6 +38,7 @@ let editingFixtureId = null
 let announcements = []
 let squadSelections = []
 let coachAccounts = []
+let teamCoachAssignments = []
 
 const notificationCenter = initNotificationCenter({
   supabase,
@@ -781,6 +782,12 @@ async function savePlayerProfile() {
 
 // TEAM MANAGEMENT
 
+async function teamCoachAssignmentLabel(teamId) {
+  const assignment = teamCoachAssignments.find(row => String(row.team_id) === String(teamId))
+  const coach = coachAccounts.find(account => account.id === assignment?.coach_user_id)
+  return coach ? (coach.full_name || coach.email || 'Coach') : 'Not linked to a coach account'
+}
+
 async function teamManagementPage() {
   if (staffOnlyPage()) return ''
 
@@ -792,6 +799,11 @@ async function teamManagementPage() {
     if (error) throw new Error(error.message || 'Coach accounts could not be loaded.')
     if (data?.error) throw new Error(data.error)
     coachAccounts = (data?.accounts || []).filter(account => account.is_active !== false)
+    const { data: assignments, error: assignmentError } = await supabase
+      .from('team_coaches')
+      .select('team_id,coach_user_id')
+    if (assignmentError) throw new Error(assignmentError.message || 'Team coach assignments could not be loaded.')
+    teamCoachAssignments = assignments || []
   }
 
   const active = teams.filter(t => t.is_active !== false)
@@ -836,7 +848,7 @@ async function teamManagementPage() {
             <div class="management-item-info">
               <strong>${esc(team.name)}</strong>
               <small>${teamPlayerCount(team.name)} players · Coach: ${esc(team.coach_name || 'Not assigned')}</small>
-              ${isAdmin() ? '<button class="secondary-btn" data-action="assign-team-coach" data-id="' + team.id + '">Assign Coach Account</button>' : ''}
+              ${isAdmin() ? '<small class="muted">Coach account: ' + esc(teamCoachAssignmentLabel(team.id)) + '</small><button class="secondary-btn" data-action="assign-team-coach" data-id="' + team.id + '">Assign Coach Account</button>' : ''}
             </div>
             <div class="management-actions">
               <button class="view-btn" data-action="edit-team" data-id="${team.id}">${icon('edit', 15)} Edit</button>
@@ -894,14 +906,19 @@ async function createTeam(event) {
 
 async function assignTeamCoach(id) {
   if (!isAdmin()) return showMessage('Only administrators can assign coaches to teams.')
-  if (!coachAccounts.length) return showMessage('No active coach accounts are available. Create a coach account first.')
 
   const team = teams.find(item => String(item.id) === String(id))
   if (!team) return showMessage('Team not found.')
 
-  const choices = coachAccounts.map(account => (account.full_name || 'Coach') + ' — ' + account.email).join('\n')
-  const current = coachAccounts.find(account => account.id === team.coach_user_id)
-  const email = prompt('Enter the email address of the coach to assign. Leave blank to unlink the coach.\n\nAvailable coaches:\n' + choices, current?.email || '')
+  const currentAssignment = teamCoachAssignments.find(row => String(row.team_id) === String(id))
+  const currentCoach = coachAccounts.find(account => account.id === currentAssignment?.coach_user_id)
+  const choices = coachAccounts.length
+    ? coachAccounts.map(account => (account.full_name || 'Coach') + ' — ' + account.email).join('\n')
+    : 'No active coach accounts are available.'
+  const email = prompt(
+    'Enter the email address of the coach to assign. Leave blank to unlink the coach.\n\nAvailable coaches:\n' + choices,
+    currentCoach?.email || ''
+  )
   if (email === null) return
 
   const coach = email.trim()
@@ -909,13 +926,27 @@ async function assignTeamCoach(id) {
     : null
   if (email.trim() && !coach) return showMessage('No active coach account matches that email address.')
 
-  const { error } = await supabase.from('teams').update({
-    coach_user_id: coach?.id || null,
-    coach_name: coach?.full_name || null
-  }).eq('id', id)
-  if (error) return showMessage('Unable to assign coach: ' + error.message)
+  if (coach) {
+    const { error } = await supabase.from('team_coaches').upsert({
+      team_id: id,
+      coach_user_id: coach.id
+    }, { onConflict: 'team_id' })
+    if (error) return showMessage('Unable to assign coach: ' + error.message)
 
-  await loadTeams()
+    const { error: nameError } = await supabase.from('teams')
+      .update({ coach_name: coach.full_name || coach.email })
+      .eq('id', id)
+    if (nameError) return showMessage('Coach account linked, but the displayed coach name could not be updated: ' + nameError.message)
+  } else {
+    const { error } = await supabase.from('team_coaches').delete().eq('team_id', id)
+    if (error) return showMessage('Unable to unlink coach: ' + error.message)
+
+    const { error: nameError } = await supabase.from('teams')
+      .update({ coach_name: null })
+      .eq('id', id)
+    if (nameError) return showMessage('Coach account unlinked, but the displayed coach name could not be cleared: ' + nameError.message)
+  }
+
   showMessage(coach ? coach.full_name + ' assigned to ' + team.name + '.' : 'Coach account unlinked from ' + team.name + '.')
   await render()
 }
