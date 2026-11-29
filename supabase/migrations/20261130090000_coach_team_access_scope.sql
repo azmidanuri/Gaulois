@@ -142,16 +142,16 @@ alter table public.tournaments enable row level security;
 drop policy if exists coach_tournament_read_scope on public.tournaments;
 create policy coach_tournament_read_scope on public.tournaments as restrictive
   for select to authenticated using (public.coach_can_access_tournament(id));
-drop policy if exists coach_tournament_no_insert on public.tournaments;
-create policy coach_tournament_no_insert on public.tournaments as restrictive
-  for insert to authenticated with check (coalesce(public.current_user_role(), '') <> 'coach');
-drop policy if exists coach_tournament_no_update on public.tournaments;
-create policy coach_tournament_no_update on public.tournaments as restrictive
-  for update to authenticated using (coalesce(public.current_user_role(), '') <> 'coach')
-  with check (coalesce(public.current_user_role(), '') <> 'coach');
-drop policy if exists coach_tournament_no_delete on public.tournaments;
-create policy coach_tournament_no_delete on public.tournaments as restrictive
-  for delete to authenticated using (coalesce(public.current_user_role(), '') <> 'coach');
+-- Coaches may manage tournament records only when at least one of their
+-- assigned age groups is attached. Age-group rows and player registrations
+-- are separately restricted below.
+drop policy if exists coach_tournament_update_scope on public.tournaments;
+create policy coach_tournament_update_scope on public.tournaments as restrictive
+  for update to authenticated using (public.coach_can_access_tournament(id))
+  with check (public.coach_can_access_tournament(id));
+drop policy if exists coach_tournament_delete_scope on public.tournaments;
+create policy coach_tournament_delete_scope on public.tournaments as restrictive
+  for delete to authenticated using (public.coach_can_access_tournament(id));
 
 alter table public.tournament_age_groups enable row level security;
 drop policy if exists coach_tournament_age_group_scope on public.tournament_age_groups;
