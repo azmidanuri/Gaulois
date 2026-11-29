@@ -1321,3 +1321,449 @@ details[open] .collapse-arrow .portal-icon {
     width: 100%;
   }
 }
+
+
+/* --------------------------------
+   FREE TRIAL REGISTRATION
+-------------------------------- */
+
+.trial-login-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 15px;
+  text-align: left;
+  background: #fff;
+  color: #172b49;
+  border: 1.5px solid #2877cf;
+  border-radius: 13px;
+  transition: 0.2s ease;
+}
+
+.trial-login-card:hover {
+  background: #f4f8ff;
+  border-color: #1764ad;
+  box-shadow: 0 6px 18px rgba(40, 119, 207, 0.10);
+  transform: translateY(-1px);
+}
+
+.trial-login-icon {
+  width: 43px;
+  height: 43px;
+  flex: 0 0 43px;
+  display: grid;
+  place-items: center;
+  color: #175ca6;
+  background: #eaf2fc;
+  border-radius: 11px;
+}
+
+.trial-login-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trial-login-copy strong {
+  color: #102b50;
+  font-size: 14px;
+}
+
+.trial-login-copy small {
+  color: #526176;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.trial-login-arrow {
+  color: #1764ad;
+}
+
+.trial-registration-card {
+  max-width: 560px;
+}
+
+.trial-form-content {
+  padding-top: 23px;
+}
+
+.trial-form-content h2 {
+  color: #172b49;
+}
+
+.trial-schedule-panel,
+.trial-detail-card {
+  padding: 17px;
+  margin: 20px 0;
+  background: #f8fafd;
+  border: 1px solid #dce4ef;
+  border-radius: 12px;
+}
+
+.trial-schedule-panel h3,
+.trial-detail-card h3 {
+  color: #102b50;
+  margin: 0 0 13px;
+  font-size: 15px;
+}
+
+.trial-schedule-group + .trial-schedule-group {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #dce4ef;
+}
+
+.trial-schedule-group > strong {
+  display: block;
+  margin-bottom: 9px;
+  color: #102b50;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.trial-schedule-row {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  color: #172033;
+  font-size: 11px;
+}
+
+.trial-schedule-row b {
+  color: #102b50;
+}
+
+.trial-schedule-row b:last-child {
+  color: #1764ad;
+  text-align: right;
+}
+
+.trial-form-heading {
+  color: #102b50;
+  margin: 23px 0 8px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #e5eaf1;
+  font-size: 15px;
+}
+
+.trial-session-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px;
+  margin-top: 13px;
+  background: #eaf2fc;
+  border: 1px solid #d4e4f8;
+  border-radius: 9px;
+}
+
+.trial-session-preview span {
+  color: #526176;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.trial-session-preview strong {
+  color: #102b50;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.trial-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 20px 0 8px;
+  color: #172033;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.trial-consent input {
+  width: 17px;
+  min-height: 17px;
+  flex: 0 0 17px;
+  margin: 2px 0 0;
+  accent-color: #1764ad;
+}
+
+.trial-privacy-note {
+  color: #778397;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+
+.trial-confirmation-content {
+  text-align: center;
+}
+
+.trial-confirmation-icon {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 18px;
+  color: #16764a;
+  background: #e6f6ee;
+  border-radius: 50%;
+}
+
+.trial-confirmation-summary {
+  padding: 16px;
+  margin: 20px 0;
+  text-align: left;
+  background: #f3f7fc;
+  border: 1px solid #dce4ef;
+  border-radius: 11px;
+}
+
+.trial-confirmation-summary h3 {
+  color: #102b50;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.trial-confirmation-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #e1e8f1;
+  font-size: 12px;
+}
+
+.trial-confirmation-summary > div:last-child {
+  border-bottom: 0;
+}
+
+.trial-confirmation-summary span {
+  color: #778397;
+}
+
+.trial-confirmation-summary strong {
+  color: #172b49;
+  text-align: right;
+}
+
+.trial-confirmation-summary .trial-status-text {
+  color: #8b6c19;
+}
+
+.trial-confirmation-note {
+  color: #526176;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.trial-admin-page {
+  padding-top: 25px;
+}
+
+.trial-admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 11px;
+  margin: 20px 0 25px;
+}
+
+.trial-admin-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 15px;
+  background: #f3f7fc;
+  border: 1px solid #e0e8f2;
+  border-radius: 10px;
+}
+
+.trial-admin-stats strong {
+  color: #102b50;
+  font-size: 24px;
+}
+
+.trial-admin-stats span {
+  color: #526176;
+  font-size: 11px;
+}
+
+.trial-application-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trial-application-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  width: 100%;
+  padding: 15px;
+  text-align: left;
+  color: #172033;
+  background: #fff;
+  border: 1px solid #dce4ef;
+  border-radius: 11px;
+}
+
+.trial-application-item:hover {
+  border-color: #2877cf;
+  background: #f8fafd;
+}
+
+.trial-application-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.trial-application-main strong {
+  color: #102b50;
+  font-size: 14px;
+}
+
+.trial-application-main small {
+  color: #526176;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.trial-application-status {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.trial-status-warning {
+  color: #8b6c19;
+  background: #fff7df;
+}
+
+.trial-status-info {
+  color: #175ca6;
+  background: #eaf2fc;
+}
+
+.trial-status-success {
+  color: #16764a;
+  background: #e6f6ee;
+}
+
+.trial-status-danger {
+  color: #b43d3d;
+  background: #fff0f0;
+}
+
+.trial-detail-card {
+  background: #fff;
+}
+
+.trial-detail-card h3:not(:first-child) {
+  margin-top: 22px;
+}
+
+.trial-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.trial-detail-grid > div,
+.trial-detail-note {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trial-detail-grid span,
+.trial-detail-note > span {
+  color: #778397;
+  font-size: 11px;
+}
+
+.trial-detail-grid strong {
+  color: #172b49;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.trial-detail-grid a {
+  color: #1764ad;
+  text-decoration: none;
+}
+
+.trial-detail-note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e5eaf1;
+}
+
+.trial-detail-note p {
+  color: #172033;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.trial-detail-card textarea {
+  width: 100%;
+  min-height: 75px;
+  padding: 11px 12px;
+  color: #172033;
+  background: #fff;
+  border: 1px solid #d8e0eb;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.trial-detail-card textarea:focus {
+  outline: none;
+  border-color: #2877cf;
+  box-shadow: 0 0 0 3px rgba(40, 119, 207, 0.10);
+}
+
+.trial-message-card .secondary-btn {
+  margin-top: 9px;
+}
+
+@media (max-width: 700px) {
+  .trial-admin-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .trial-application-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .trial-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trial-schedule-row {
+    grid-template-columns: 58px 1fr;
+  }
+
+  .trial-schedule-row b:last-child {
+    grid-column: 2;
+    text-align: left;
+  }
+}
