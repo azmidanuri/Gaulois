@@ -3,6 +3,8 @@ import './style.css'
 import './portal-features.css'
 import { initTournamentPortal } from './tournament.js'
 import { initVideoPortal } from './videos.js'
+import { initNotificationCenter } from './notifications.js'
+import './notifications.css'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -35,6 +37,22 @@ const FIXTURE_RESULTS_PER_PAGE = 5
 let editingFixtureId = null
 let announcements = []
 let squadSelections = []
+let coachAccounts = []
+let teamCoachAssignments = []
+
+const notificationCenter = initNotificationCenter({
+  supabase,
+  root,
+  getUser: () => user,
+  getProfile: () => profile,
+  getPlayers: () => players,
+  getLinkedPlayers: () => linkedPlayers,
+  getTeams: () => teams,
+  navigate: async page => {
+    currentPage = page
+    await render()
+  }
+})
 
 // SVG ICONS
 
@@ -420,7 +438,8 @@ async function login(email, password) {
 
   await refreshPortalData()
   currentPage = 'home'
-  render()
+  await render()
+  await notificationCenter.onLogin()
 }
 
 async function changeFirstLoginPassword(newPassword) {
@@ -439,7 +458,8 @@ async function changeFirstLoginPassword(newPassword) {
   await loadProfile()
   await refreshPortalData()
   currentPage = 'home'
-  render()
+  await render()
+  await notificationCenter.onLogin()
   showMessage('Your password has been updated. Welcome to the Gaulois Aerion Portal.')
 }
 
@@ -470,10 +490,12 @@ async function createParentAccount(name, email, password) {
   await loadProfile()
   await refreshPortalData()
   currentPage = 'home'
-  render()
+  await render()
+  await notificationCenter.onLogin()
 }
 
 async function logout() {
+  notificationCenter.onLogout()
   await supabase.auth.signOut()
 
   user = null
@@ -504,7 +526,10 @@ function header() {
           <small>Parent & Team Portal</small>
         </div>
       </div>
-      <button class="logout-btn" data-action="logout">Logout</button>
+      <div class="topbar-actions">
+        ${notificationCenter.headerButton()}
+        <button class="logout-btn" data-action="logout">Logout</button>
+      </div>
     </header>
   `
 }
@@ -757,8 +782,29 @@ async function savePlayerProfile() {
 
 // TEAM MANAGEMENT
 
-function teamManagementPage() {
+async function teamCoachAssignmentLabel(teamId) {
+  const assignment = teamCoachAssignments.find(row => String(row.team_id) === String(teamId))
+  const coach = coachAccounts.find(account => account.id === assignment?.coach_user_id)
+  return coach ? (coach.full_name || coach.email || 'Coach') : 'Not linked to a coach account'
+}
+
+async function teamManagementPage() {
   if (staffOnlyPage()) return ''
+
+  coachAccounts = []
+  if (isAdmin()) {
+    const { data, error } = await supabase.functions.invoke('create-staff-user', {
+      body: { action: 'list_coaches' }
+    })
+    if (error) throw new Error(error.message || 'Coach accounts could not be loaded.')
+    if (data?.error) throw new Error(data.error)
+    coachAccounts = (data?.accounts || []).filter(account => account.is_active !== false)
+    const { data: assignments, error: assignmentError } = await supabase
+      .from('team_coaches')
+      .select('team_id,coach_user_id')
+    if (assignmentError) throw new Error(assignmentError.message || 'Team coach assignments could not be loaded.')
+    teamCoachAssignments = assignments || []
+  }
 
   const active = teams.filter(t => t.is_active !== false)
   const archived = teams.filter(t => t.is_active === false)
@@ -802,6 +848,7 @@ function teamManagementPage() {
             <div class="management-item-info">
               <strong>${esc(team.name)}</strong>
               <small>${teamPlayerCount(team.name)} players · Coach: ${esc(team.coach_name || 'Not assigned')}</small>
+              ${isAdmin() ? '<small class="muted">Coach account: ' + esc(teamCoachAssignmentLabel(team.id)) + '</small><button class="secondary-btn" data-action="assign-team-coach" data-id="' + team.id + '">Assign Coach Account</button>' : ''}
             </div>
             <div class="management-actions">
               <button class="view-btn" data-action="edit-team" data-id="${team.id}">${icon('edit', 15)} Edit</button>
@@ -855,6 +902,53 @@ async function createTeam(event) {
   await loadTeams()
   showMessage(`${name} team created.`)
   render()
+}
+
+async function assignTeamCoach(id) {
+  if (!isAdmin()) return showMessage('Only administrators can assign coaches to teams.')
+
+  const team = teams.find(item => String(item.id) === String(id))
+  if (!team) return showMessage('Team not found.')
+
+  const currentAssignment = teamCoachAssignments.find(row => String(row.team_id) === String(id))
+  const currentCoach = coachAccounts.find(account => account.id === currentAssignment?.coach_user_id)
+  const choices = coachAccounts.length
+    ? coachAccounts.map(account => (account.full_name || 'Coach') + ' — ' + account.email).join('\n')
+    : 'No active coach accounts are available.'
+  const email = prompt(
+    'Enter the email address of the coach to assign. Leave blank to unlink the coach.\n\nAvailable coaches:\n' + choices,
+    currentCoach?.email || ''
+  )
+  if (email === null) return
+
+  const coach = email.trim()
+    ? coachAccounts.find(account => String(account.email || '').toLowerCase() === email.trim().toLowerCase())
+    : null
+  if (email.trim() && !coach) return showMessage('No active coach account matches that email address.')
+
+  if (coach) {
+    const { error } = await supabase.from('team_coaches').upsert({
+      team_id: id,
+      coach_user_id: coach.id
+    }, { onConflict: 'team_id' })
+    if (error) return showMessage('Unable to assign coach: ' + error.message)
+
+    const { error: nameError } = await supabase.from('teams')
+      .update({ coach_name: coach.full_name || coach.email })
+      .eq('id', id)
+    if (nameError) return showMessage('Coach account linked, but the displayed coach name could not be updated: ' + nameError.message)
+  } else {
+    const { error } = await supabase.from('team_coaches').delete().eq('team_id', id)
+    if (error) return showMessage('Unable to unlink coach: ' + error.message)
+
+    const { error: nameError } = await supabase.from('teams')
+      .update({ coach_name: null })
+      .eq('id', id)
+    if (nameError) return showMessage('Coach account unlinked, but the displayed coach name could not be cleared: ' + nameError.message)
+  }
+
+  showMessage(coach ? coach.full_name + ' assigned to ' + team.name + '.' : 'Coach account unlinked from ' + team.name + '.')
+  await render()
 }
 
 async function editTeam(id) {
@@ -1539,6 +1633,7 @@ async function createActivity(event) {
   const { error } = await supabase.from('activities').insert(payload)
   if (error) return showMessage('Unable to create activity: ' + error.message)
 
+  await notificationCenter.refresh()
   showMessage(`${payload.age_group} activity created successfully.`)
   await attendancePage()
 }
@@ -1568,6 +1663,7 @@ async function saveAttendance(playerId, activityId) {
   if (error) return showMessage('Unable to save attendance: ' + error.message)
 
   showMessage('Attendance response saved.')
+  await notificationCenter.refresh()
   await attendancePage()
 }
 
@@ -1582,6 +1678,7 @@ async function deleteActivity(id, title) {
   if (error) return showMessage('Unable to delete activity: ' + error.message)
   if (!data?.length) return showMessage('The activity was not deleted. Check your Supabase delete permissions.')
 
+  await notificationCenter.refresh()
   showMessage('Activity deleted.')
   await attendancePage()
 }
@@ -2521,7 +2618,7 @@ async function render() {
     } else if (currentPage === 'player') {
       root.innerHTML = playerPage()
     } else if (currentPage === 'team-management') {
-      root.innerHTML = teamManagementPage()
+      root.innerHTML = await teamManagementPage()
     } else if (currentPage === 'player-management') {
       root.innerHTML = playerManagementPage()
     } else if (currentPage === 'squad-management') {
@@ -2606,6 +2703,8 @@ root.addEventListener('click', async event => {
       await savePlayerProfile()
     } else if (action === 'edit-team') {
       await editTeam(target.dataset.id)
+    } else if (action === 'assign-team-coach') {
+      await assignTeamCoach(target.dataset.id)
     } else if (action === 'archive-team') {
       await archiveTeam(target.dataset.id, target.dataset.name)
     } else if (action === 'restore-team') {
@@ -2786,7 +2885,8 @@ async function startApp() {
     }
   }
 
-  render()
+  await render()
+  if (user && currentPage === 'home') await notificationCenter.onLogin()
 }
 
 startApp()
