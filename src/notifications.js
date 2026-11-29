@@ -41,12 +41,18 @@ export function initNotificationCenter({
     return user ? 'ga-notification-popup:' + user.id : null
   }
 
-  function relevantTeamNames(profile, user, teams) {
+  async function relevantTeamNames(profile, user, teams) {
     if (profile?.role === 'admin') {
       return teams.filter(t => t.is_active !== false).map(t => t.name)
     }
     if (profile?.role === 'coach') {
-      return teams.filter(t => t.is_active !== false && t.coach_user_id === user?.id).map(t => t.name)
+      const { data, error } = await supabase
+        .from('team_coaches')
+        .select('team_id')
+        .eq('coach_user_id', user.id)
+      if (error) throw error
+      const assignedIds = new Set((data || []).map(row => row.team_id))
+      return teams.filter(t => t.is_active !== false && assignedIds.has(t.id)).map(t => t.name)
     }
     return [...new Set((getLinkedPlayers() || []).map(p => p.age_group).filter(Boolean))]
   }
@@ -58,7 +64,7 @@ export function initNotificationCenter({
 
     try {
       const teams = getTeams() || []
-      const teamNames = relevantTeamNames(profile, user, teams)
+      const teamNames = await relevantTeamNames(profile, user, teams)
       let players = []
 
       if (profile.role === 'parent') {
