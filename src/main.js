@@ -1633,6 +1633,7 @@ async function createActivity(event) {
   const { error } = await supabase.from('activities').insert(payload)
   if (error) return showMessage('Unable to create activity: ' + error.message)
 
+  await notificationCenter.refresh()
   showMessage(`${payload.age_group} activity created successfully.`)
   await attendancePage()
 }
@@ -1677,6 +1678,7 @@ async function deleteActivity(id, title) {
   if (error) return showMessage('Unable to delete activity: ' + error.message)
   if (!data?.length) return showMessage('The activity was not deleted. Check your Supabase delete permissions.')
 
+  await notificationCenter.refresh()
   showMessage('Activity deleted.')
   await attendancePage()
 }
