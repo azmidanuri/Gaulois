@@ -1662,6 +1662,7 @@ async function saveAttendance(playerId, activityId) {
   if (error) return showMessage('Unable to save attendance: ' + error.message)
 
   showMessage('Attendance response saved.')
+  await notificationCenter.refresh()
   await attendancePage()
 }
 
