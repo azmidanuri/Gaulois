@@ -54,3 +54,12 @@
 .ls-help { margin:10px 0 0; color:#8490a0; font-size:11px; line-height:1.5; }
 .ls-error { border-color:#efc7c7; background:#fffafa; color:#8a3b3b; }
 @media(max-width:600px) { .ls-hero { padding:19px; } .ls-hero h2 { font-size:24px; } .ls-hero-icon { width:48px; height:48px; } .ls-standings-card,.ls-admin,.ls-matches { padding:14px; } .ls-form-grid { grid-template-columns:1fr; } .ls-wide { grid-column:auto; } .ls-card-heading { align-items:flex-start; } }
+
+
+/* League Centre age-group navigation */
+.ls-age-groups { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
+.ls-age-group { min-width:58px; padding:10px 14px; border:1px solid #cbd7e6; border-radius:10px; background:#fff; color:#17385f; font:inherit; font-size:13px; font-weight:800; cursor:pointer; }
+.ls-age-group.is-active { border-color:#1b568c; background:#1b568c; color:#fff; box-shadow:0 3px 10px rgba(16,43,80,.16); }
+.ls-create-competition { margin-bottom:14px; }
+.ls-admin-block select { width:100%; min-width:0; padding:11px 12px; border:1px solid #d8e0eb; border-radius:9px; background:#fff; color:#172033; font:inherit; }
+@media (max-width:480px) { .ls-age-groups { gap:6px; } .ls-age-group { flex:1 0 25%; padding:10px 8px; } }
