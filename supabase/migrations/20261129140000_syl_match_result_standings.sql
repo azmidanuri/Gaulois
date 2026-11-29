@@ -107,13 +107,4 @@ create trigger syl_matches_recalculate_standings
 after insert or update or delete on public.syl_matches
 for each row execute function public.handle_syl_match_standings_recalculation();
 
--- Recalculate existing competitions once when this migration is applied.
-do $$
-declare
-  competition record;
-begin
-  for competition in select id from public.syl_competitions loop
-    perform public.recalculate_syl_competition_standings(competition.id);
-  end loop;
-end;
-$$;
+-- Existing manually imported tables are preserved until new match results are entered.
