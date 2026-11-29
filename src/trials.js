@@ -1,0 +1,463 @@
+const AGE_GROUPS = ['U7', 'U8', 'U9', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17']
+const STATUS_OPTIONS = [
+  ['new', 'New application'],
+  ['contacted', 'Parent contacted'],
+  ['confirmed', 'Trial confirmed'],
+  ['cancelled', 'Cancelled'],
+  ['unsuccessful', 'Unsuccessful']
+]
+const ATTENDANCE_OPTIONS = [
+  ['pending', 'Not recorded'],
+  ['attended', 'Attended'],
+  ['no_show', 'Did not attend']
+]
+
+export function initTrialPortal({
+  supabase,
+  root,
+  icon,
+  esc,
+  showMessage,
+  getUser,
+  canManage,
+  navigate,
+  rerender
+}) {
+  let applications = []
+  let selectedApplicationId = null
+
+  function sessionTime(ageGroup) {
+    const age = Number(String(ageGroup || '').replace('U', ''))
+    return age >= 7 && age <= 11 ? '17:00-18:30' : '18:30-20:00'
+  }
+
+  function readableTime(value) {
+    return value === '17:00-18:30' ? '5:00 pm – 6:30 pm' : '6:30 pm – 8:00 pm'
+  }
+
+  function ageOptions(gender, selected = '') {
+    return AGE_GROUPS
+      .filter(group => gender !== 'Girls' || group !== 'U17')
+      .map(group => `<option value="${group}" ${group === selected ? 'selected' : ''}>${group}</option>`)
+      .join('')
+  }
+
+  function dayOptions(gender, selected = '') {
+    const days = gender === 'Girls'
+      ? ['Wednesday']
+      : ['Tuesday', 'Thursday', 'Friday']
+    return days.map(day => `<option value="${day}" ${day === selected ? 'selected' : ''}>${day}</option>`).join('')
+  }
+
+  function scheduleSummary(gender, ageGroup) {
+    if (!gender || !ageGroup) return 'Select the player’s gender and age group to see the available session.'
+    const days = gender === 'Girls' ? 'Wednesday' : 'Tuesday · Thursday · Friday'
+    return `${days} · ${readableTime(sessionTime(ageGroup))}`
+  }
+
+  function renderPublicPage() {
+    return `
+      <main class="login-page trial-public-page">
+        <section class="login-card trial-registration-card">
+          <div class="login-brand">
+            <img src="/gaulois-logo.png" class="login-logo" alt="Gaulois Aerion Academy">
+            <h1>Gaulois Aerion Academy</h1>
+            <p>FREE TRIAL REGISTRATION</p>
+          </div>
+          <div class="login-form-content trial-form-content">
+            <button type="button" class="back-btn" data-action="trial-back">${icon('back', 17)} Back to Login</button>
+            <span class="login-eyebrow">JOIN THE ACADEMY</span>
+            <h2>Register for a Trial</h2>
+            <p class="login-description">Complete the form and our team will contact you to confirm the session.</p>
+
+            <section class="trial-schedule-panel">
+              <h3>Available trial sessions</h3>
+              <div class="trial-schedule-group">
+                <strong>BOYS’ TRIALS</strong>
+                <div class="trial-schedule-row"><b>U7–U11</b><span>Tue · Thu · Fri</span><b>5:00–6:30 pm</b></div>
+                <div class="trial-schedule-row"><b>U12–U17</b><span>Tue · Thu · Fri</span><b>6:30–8:00 pm</b></div>
+              </div>
+              <div class="trial-schedule-group">
+                <strong>GIRLS-ONLY TRIALS</strong>
+                <div class="trial-schedule-row"><b>U7–U11</b><span>Wednesday</span><b>5:00–6:30 pm</b></div>
+                <div class="trial-schedule-row"><b>U12–U16</b><span>Wednesday</span><b>6:30–8:00 pm</b></div>
+              </div>
+            </section>
+
+            <form id="trial-registration-form">
+              <h3 class="trial-form-heading">Player details</h3>
+              <label for="trial-player-name">Player’s full name</label>
+              <input id="trial-player-name" name="player_name" type="text" autocomplete="name" required maxlength="120" placeholder="Enter player's full name">
+
+              <label for="trial-dob">Date of birth</label>
+              <input id="trial-dob" name="date_of_birth" type="date" required max="${new Date().toISOString().slice(0, 10)}">
+
+              <label for="trial-gender">Gender</label>
+              <select id="trial-gender" name="gender" required>
+                <option value="">Select gender</option>
+                <option value="Boys">Boy</option>
+                <option value="Girls">Girl</option>
+              </select>
+
+              <label for="trial-age-group">Age group</label>
+              <select id="trial-age-group" name="age_group" required disabled>
+                <option value="">Select gender first</option>
+              </select>
+
+              <label for="trial-day">Preferred trial day</label>
+              <select id="trial-day" name="trial_day" required disabled>
+                <option value="">Select gender first</option>
+              </select>
+
+              <div class="trial-session-preview" id="trial-session-preview" aria-live="polite">
+                <span>YOUR TRIAL SESSION</span>
+                <strong id="trial-session-summary">Select gender and age group to see the session.</strong>
+              </div>
+
+              <h3 class="trial-form-heading">Parent / guardian details</h3>
+              <label for="trial-parent-name">Parent / guardian name</label>
+              <input id="trial-parent-name" name="parent_name" type="text" required maxlength="120" placeholder="Enter parent or guardian name">
+
+              <label for="trial-contact">Contact number</label>
+              <input id="trial-contact" name="contact_number" type="tel" required maxlength="40" autocomplete="tel" placeholder="Enter contact number">
+
+              <label for="trial-email">Email address</label>
+              <input id="trial-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Enter email address">
+
+              <h3 class="trial-form-heading">Football background</h3>
+              <label for="trial-experience">Football experience</label>
+              <select id="trial-experience" name="football_experience" required>
+                <option value="">Select experience</option>
+                <option value="No experience">No experience / beginner</option>
+                <option value="Some experience">Some football experience</option>
+                <option value="Currently playing">Currently playing for a club / academy</option>
+              </select>
+
+              <label for="trial-previous-club">Previous club / academy (if applicable)</label>
+              <input id="trial-previous-club" name="previous_club" type="text" maxlength="160" placeholder="Enter previous club or academy">
+
+              <label for="trial-additional">Additional information (optional)</label>
+              <textarea id="trial-additional" name="additional_info" rows="3" maxlength="1500" placeholder="Anything else we should know?"></textarea>
+
+              <label class="trial-consent">
+                <input type="checkbox" id="trial-consent" name="guardian_consent" required>
+                <span>I confirm that I am the parent / legal guardian and consent to Gaulois Aerion Academy contacting me about this trial registration.</span>
+              </label>
+
+              <button type="submit" class="primary-btn" id="trial-submit-btn">Submit Trial Registration</button>
+              <p class="trial-privacy-note">Your details will only be used by the academy to manage this trial enquiry.</p>
+            </form>
+          </div>
+          <div class="login-footer">GAULOIS AERION ACADEMY</div>
+        </section>
+      </main>
+    `
+  }
+
+  function confirmationPage(application) {
+    return `
+      <main class="login-page trial-public-page">
+        <section class="login-card trial-registration-card">
+          <div class="login-brand">
+            <img src="/gaulois-logo.png" class="login-logo" alt="Gaulois Aerion Academy">
+            <h1>Gaulois Aerion Academy</h1>
+            <p>TRIAL REGISTRATION</p>
+          </div>
+          <div class="login-form-content trial-confirmation-content">
+            <div class="trial-confirmation-icon">${icon('check', 34)}</div>
+            <span class="login-eyebrow">APPLICATION RECEIVED</span>
+            <h2>Thank You, ${esc(application.parent_name)}!</h2>
+            <p class="login-description">We have received the trial registration for ${esc(application.player_name)}. Our academy team will contact you to confirm the arrangements.</p>
+            <section class="trial-confirmation-summary">
+              <h3>Trial registration summary</h3>
+              <div><span>Player</span><strong>${esc(application.player_name)}</strong></div>
+              <div><span>Session</span><strong>${esc(application.gender)} · ${esc(application.age_group)}</strong></div>
+              <div><span>Day</span><strong>${esc(application.trial_day)}</strong></div>
+              <div><span>Time</span><strong>${readableTime(application.session_time)}</strong></div>
+              <div><span>Application status</span><strong class="trial-status-text">Pending confirmation</strong></div>
+            </section>
+            <p class="trial-confirmation-note">Please wait for the academy to contact you before attending. Your registration is not yet a confirmed booking.</p>
+            <button type="button" class="primary-btn" data-action="trial-return-login">Return to Login</button>
+          </div>
+          <div class="login-footer">GAULOIS AERION ACADEMY</div>
+        </section>
+      </main>
+    `
+  }
+
+  function statusLabel(status) {
+    return STATUS_OPTIONS.find(option => option[0] === status)?.[1] || status
+  }
+
+  function statusClass(status) {
+    if (status === 'confirmed') return 'success'
+    if (status === 'contacted') return 'info'
+    if (status === 'cancelled' || status === 'unsuccessful') return 'danger'
+    return 'warning'
+  }
+
+  function formatDate(value) {
+    if (!value) return 'Not provided'
+    const date = new Date(`${value}T00:00:00`)
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
+  }
+
+  async function renderAdminPage() {
+    if (!canManage()) return '<main class="container"><div class="empty-state">You do not have permission to view trial applications.</div></main>'
+    const { data, error } = await supabase
+      .from('trial_applications')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (error) {
+      console.error('Trial applications could not be loaded:', error)
+      return `<main class="container">${'<button class="back-btn" data-action="home">'}${icon('back', 17)} Back to Home</button><div class="empty-state">Trial applications could not be loaded. Please check that the trial registration database migration has been applied. ${esc(error.message)}</div></main>`
+    }
+    applications = data || []
+    const selected = applications.find(item => item.id === selectedApplicationId)
+    const counts = {
+      new: applications.filter(item => item.status === 'new').length,
+      contacted: applications.filter(item => item.status === 'contacted').length,
+      confirmed: applications.filter(item => item.status === 'confirmed').length,
+      attended: applications.filter(item => item.attendance === 'attended').length
+    }
+
+    const list = applications.length
+      ? applications.map(item => `
+        <button type="button" class="trial-application-item" data-action="trial-view" data-id="${esc(item.id)}">
+          <span class="trial-application-main">
+            <strong>${esc(item.player_name)}</strong>
+            <small>${esc(item.gender)} · ${esc(item.age_group)} · ${esc(item.trial_day)} · ${readableTime(item.session_time)}</small>
+            <small>Parent: ${esc(item.parent_name)} · ${esc(item.contact_number)}</small>
+          </span>
+          <span class="trial-application-status trial-status-${statusClass(item.status)}">${esc(statusLabel(item.status))}</span>
+        </button>
+      `).join('')
+      : '<div class="empty-state">No trial applications have been received yet.</div>'
+
+    if (!selected) {
+      return `
+        <main class="container trial-admin-page">
+          <div class="page-heading">
+            <h2>Trial Applications</h2>
+            <p class="muted">Review enquiries, contact parents and manage trial follow-ups.</p>
+          </div>
+          <section class="trial-admin-stats">
+            <div><strong>${counts.new}</strong><span>New</span></div>
+            <div><strong>${counts.contacted}</strong><span>Contacted</span></div>
+            <div><strong>${counts.confirmed}</strong><span>Confirmed</span></div>
+            <div><strong>${counts.attended}</strong><span>Attended</span></div>
+          </section>
+          <div class="section-heading"><h3>All applications</h3><span class="muted">${applications.length} total</span></div>
+          <section class="trial-application-list">${list}</section>
+        </main>
+      `
+    }
+
+    const emailMessage = `Dear ${selected.parent_name},
+
+Thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy.
+
+Your requested session is ${selected.gender} ${selected.age_group}, ${selected.trial_day}, ${readableTime(selected.session_time)}.
+
+Our academy team will be in touch with any further details. Please wait for confirmation before attending.
+
+Regards,
+Gaulois Aerion Academy`
+    const whatsappMessage = `Hi ${selected.parent_name}, thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy. Requested session: ${selected.gender} ${selected.age_group}, ${selected.trial_day}, ${readableTime(selected.session_time)}. Our team will confirm the arrangements with you shortly. Thank you!`
+
+    return `
+      <main class="container trial-admin-page">
+        <button type="button" class="back-btn" data-action="trial-back-list">${icon('back', 17)} Back to Applications</button>
+        <div class="page-heading">
+          <h2>${esc(selected.player_name)}</h2>
+          <p class="muted">Submitted ${formatDate((selected.created_at || '').slice(0, 10))}</p>
+        </div>
+        <section class="trial-detail-card">
+          <h3>Player and session details</h3>
+          <div class="trial-detail-grid">
+            <div><span>Player</span><strong>${esc(selected.player_name)}</strong></div>
+            <div><span>Date of birth</span><strong>${formatDate(selected.date_of_birth)}</strong></div>
+            <div><span>Gender / age group</span><strong>${esc(selected.gender)} · ${esc(selected.age_group)}</strong></div>
+            <div><span>Requested session</span><strong>${esc(selected.trial_day)} · ${readableTime(selected.session_time)}</strong></div>
+            <div><span>Football experience</span><strong>${esc(selected.football_experience)}</strong></div>
+            <div><span>Previous club / academy</span><strong>${esc(selected.previous_club || 'Not provided')}</strong></div>
+          </div>
+          <h3>Parent / guardian contact</h3>
+          <div class="trial-detail-grid">
+            <div><span>Parent / guardian</span><strong>${esc(selected.parent_name)}</strong></div>
+            <div><span>Contact number</span><strong><a href="tel:${esc(selected.contact_number)}">${esc(selected.contact_number)}</a></strong></div>
+            <div><span>Email</span><strong><a href="mailto:${esc(selected.email)}">${esc(selected.email)}</a></strong></div>
+          </div>
+          <div class="trial-detail-note"><span>Additional information</span><p>${esc(selected.additional_info || 'None provided')}</p></div>
+        </section>
+        <form id="trial-review-form" class="trial-detail-card">
+          <input type="hidden" name="id" value="${esc(selected.id)}">
+          <h3>Application follow-up</h3>
+          <label for="trial-review-status">Application status</label>
+          <select id="trial-review-status" name="status">${STATUS_OPTIONS.map(([value, label]) => `<option value="${value}" ${selected.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <label for="trial-review-attendance">Trial attendance</label>
+          <select id="trial-review-attendance" name="attendance">${ATTENDANCE_OPTIONS.map(([value, label]) => `<option value="${value}" ${(selected.attendance || 'pending') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <label for="trial-staff-notes">Staff notes (internal)</label>
+          <textarea id="trial-staff-notes" name="staff_notes" rows="3" maxlength="2000" placeholder="Record parent contact or arrangements">${esc(selected.staff_notes || '')}</textarea>
+          <label for="trial-coach-feedback">Coach feedback</label>
+          <textarea id="trial-coach-feedback" name="coach_feedback" rows="3" maxlength="2000" placeholder="Record coach observations after the trial">${esc(selected.coach_feedback || '')}</textarea>
+          <button type="submit" class="primary-btn">Save Application Update</button>
+        </form>
+        <section class="trial-detail-card trial-message-card">
+          <h3>Parent follow-up messages</h3>
+          <p class="muted">Copy a message, then send it manually by email or WhatsApp. The portal does not send messages automatically.</p>
+          <button type="button" class="secondary-btn" data-action="trial-copy-email" data-id="${esc(selected.id)}">Copy email message</button>
+          <button type="button" class="secondary-btn" data-action="trial-copy-whatsapp" data-id="${esc(selected.id)}">Copy WhatsApp message</button>
+        </section>
+        <section class="trial-detail-card">
+          <h3>After the trial</h3>
+          <p class="muted">Record attendance and coach feedback above. If the player is accepted, staff can contact the family with the academy's normal registration process.</p>
+        </section>
+      </main>
+    `
+  }
+
+  async function saveApplication(form) {
+    const formData = new FormData(form)
+    const id = formData.get('id')
+    const update = {
+      status: formData.get('status'),
+      attendance: formData.get('attendance'),
+      staff_notes: String(formData.get('staff_notes') || '').trim(),
+      coach_feedback: String(formData.get('coach_feedback') || '').trim()
+    }
+    const { error } = await supabase
+      .from('trial_applications')
+      .update(update)
+      .eq('id', id)
+    if (error) throw error
+    showMessage('Trial application updated.')
+    await rerender()
+  }
+
+  async function copyMessage(id, type) {
+    const selected = applications.find(item => item.id === id)
+    if (!selected) return
+    const message = type === 'email'
+      ? `Dear ${selected.parent_name},
+
+Thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy.
+
+Your requested session is ${selected.gender} ${selected.age_group}, ${selected.trial_day}, ${readableTime(selected.session_time)}.
+
+Our academy team will be in touch with any further details. Please wait for confirmation before attending.
+
+Regards,
+Gaulois Aerion Academy`
+      : `Hi ${selected.parent_name}, thank you for registering ${selected.player_name} for a trial with Gaulois Aerion Academy. Requested session: ${selected.gender} ${selected.age_group}, ${selected.trial_day}, ${readableTime(selected.session_time)}. Our team will confirm the arrangements with you shortly. Thank you!`
+    try {
+      await navigator.clipboard.writeText(message)
+      showMessage(`${type === 'email' ? 'Email' : 'WhatsApp'} message copied. You can now paste and send it to the parent.`)
+    } catch (error) {
+      showMessage('Could not copy the message. Please try again or copy it manually.')
+    }
+  }
+
+  root.addEventListener('click', async event => {
+    const target = event.target.closest('[data-action]')
+    if (!target) return
+    const action = target.dataset.action
+    if (action === 'trial-register') {
+      selectedApplicationId = null
+      await navigate('trial-register')
+    } else if (action === 'trial-back' || action === 'trial-return-login') {
+      await navigate('login')
+    } else if (action === 'trial-view') {
+      selectedApplicationId = target.dataset.id
+      await rerender()
+    } else if (action === 'trial-back-list') {
+      selectedApplicationId = null
+      await rerender()
+    } else if (action === 'trial-copy-email' || action === 'trial-copy-whatsapp') {
+      await copyMessage(target.dataset.id, action === 'trial-copy-email' ? 'email' : 'whatsapp')
+    }
+  })
+
+  root.addEventListener('change', event => {
+    if (event.target.id !== 'trial-gender') return
+    const gender = event.target.value
+    const age = root.querySelector('#trial-age-group')
+    const day = root.querySelector('#trial-day')
+    const summary = root.querySelector('#trial-session-summary')
+    age.innerHTML = gender
+      ? '<option value="">Select age group</option>' + ageOptions(gender)
+      : '<option value="">Select gender first</option>'
+    day.innerHTML = gender
+      ? '<option value="">Select preferred day</option>' + dayOptions(gender)
+      : '<option value="">Select gender first</option>'
+    age.disabled = !gender
+    day.disabled = !gender
+    if (summary) summary.textContent = scheduleSummary(gender, age.value)
+  })
+
+  root.addEventListener('change', event => {
+    if (event.target.id !== 'trial-age-group') return
+    const gender = root.querySelector('#trial-gender')?.value
+    const summary = root.querySelector('#trial-session-summary')
+    if (summary) summary.textContent = scheduleSummary(gender, event.target.value)
+  })
+
+  root.addEventListener('submit', async event => {
+    if (event.target.id === 'trial-registration-form') {
+      event.preventDefault()
+      const form = event.target
+      const submit = form.querySelector('#trial-submit-btn')
+      const values = new FormData(form)
+      const gender = values.get('gender')
+      const ageGroup = values.get('age_group')
+      const trialDay = values.get('trial_day')
+      if (!gender || !ageGroup || !trialDay) {
+        showMessage('Please select the player’s gender, age group and preferred trial day.')
+        return
+      }
+      if (gender === 'Girls' && ageGroup === 'U17') {
+        showMessage('Girls’ trial sessions are available up to U16.')
+        return
+      }
+      submit.disabled = true
+      submit.textContent = 'Submitting…'
+      const payload = {
+        player_name: String(values.get('player_name') || '').trim(),
+        date_of_birth: values.get('date_of_birth'),
+        gender,
+        age_group: ageGroup,
+        trial_day: trialDay,
+        session_time: sessionTime(ageGroup),
+        parent_name: String(values.get('parent_name') || '').trim(),
+        contact_number: String(values.get('contact_number') || '').trim(),
+        email: String(values.get('email') || '').trim(),
+        football_experience: values.get('football_experience'),
+        previous_club: String(values.get('previous_club') || '').trim() || null,
+        additional_info: String(values.get('additional_info') || '').trim() || null,
+        guardian_consent: values.get('guardian_consent') === 'on'
+      }
+      const { error } = await supabase.from('trial_applications').insert(payload)
+      if (error) {
+        console.error('Trial registration failed:', error)
+        showMessage(error.message || 'Your trial registration could not be submitted. Please try again.')
+        submit.disabled = false
+        submit.textContent = 'Submit Trial Registration'
+        return
+      }
+      root.innerHTML = confirmationPage(payload)
+    } else if (event.target.id === 'trial-review-form') {
+      event.preventDefault()
+      try {
+        await saveApplication(event.target)
+      } catch (error) {
+        console.error('Trial application update failed:', error)
+        showMessage(error.message || 'The trial application could not be updated.')
+      }
+    }
+  })
+
+  return {
+    renderPublicPage,
+    renderAdminPage
+  }
+}
