@@ -473,14 +473,16 @@ async function changeFirstLoginPassword(newPassword) {
   const { error: passwordError } = await supabase.auth.updateUser({ password: newPassword })
   if (passwordError) throw passwordError
 
-  const { error: profileError } = await supabase
-    .from('profiles')
-    .update({ must_change_password: false })
-    .eq('id', user.id)
-
+  // Clear the first-login flag through a narrowly scoped database function.
+  // A normal client-side UPDATE can be silently filtered by profiles RLS,
+  // leaving must_change_password=true and forcing the user through this page again.
+  const { error: profileError } = await supabase.rpc('clear_my_password_change_flag')
   if (profileError) throw profileError
 
   await loadProfile()
+  if (profile.must_change_password) {
+    throw new Error('Your password was changed, but the first-login setup could not be completed. Please contact an administrator.')
+  }
   await refreshPortalData()
   currentPage = 'home'
   await render()
