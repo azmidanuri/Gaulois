@@ -5,6 +5,7 @@ import { initTournamentPortal } from './tournament.js'
 import { initVideoPortal } from './videos.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
+import { initTrialPortal } from './trials.js'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -52,6 +53,21 @@ const notificationCenter = initNotificationCenter({
     currentPage = page
     await render()
   }
+})
+
+const trialPortal = initTrialPortal({
+  supabase,
+  root,
+  icon,
+  esc,
+  showMessage,
+  getUser: () => user,
+  canManage,
+  navigate: async page => {
+    currentPage = page
+    await render()
+  },
+  rerender: () => render()
 })
 
 // SVG ICONS
@@ -290,6 +306,15 @@ function loginPage() {
                 <span class="login-choice-arrow">${icon('arrow', 19)}</span>
               </button>
             </div>
+
+            <button type="button" class="trial-login-card" data-action="trial-register">
+              <span class="trial-login-icon">${icon('calendar', 25)}</span>
+              <span class="trial-login-copy">
+                <strong>Free Trial Session</strong>
+                <small>Register your child for a trial at Gaulois Aerion Academy</small>
+              </span>
+              <span class="trial-login-arrow">${icon('arrow', 19)}</span>
+            </button>
 
             <p class="login-hint">Select a card to proceed to your login</p>
           </div>
@@ -582,6 +607,7 @@ function homePage() {
           ${menuCard('Team Management', 'shield', 'team-management')}
         ` : ''}
 
+        ${canManage() ? menuCard('Trial Applications', 'calendar', 'trial-applications') : ''}
         ${menuCard('Videos', 'video', 'videos')}
         ${isAdmin() ? menuCard('Staff Account Management', 'shield', 'staff-accounts') : ''}
         ${isAdmin() ? menuCard('Admin Parent Management', 'users', 'parent-management') : ''}
@@ -2585,6 +2611,10 @@ const videoPortal = initVideoPortal({
 // RENDERING
 
 async function render() {
+  if (!user && currentPage === 'trial-register') {
+    root.innerHTML = trialPortal.renderPublicPage()
+    return
+  }
   if (!user) return loginPage()
 
   try {
@@ -2608,6 +2638,13 @@ async function render() {
         root.innerHTML = homePage()
       } else {
         root.innerHTML = await parentManagementPage()
+      }
+    } else if (currentPage === 'trial-applications') {
+      if (!canManage()) {
+        currentPage = 'home'
+        root.innerHTML = homePage()
+      } else {
+        root.innerHTML = await trialPortal.renderAdminPage()
       }
     } else if (currentPage === 'home') {
       root.innerHTML = homePage()
