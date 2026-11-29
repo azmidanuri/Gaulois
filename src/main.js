@@ -633,7 +633,7 @@ ${profile.role !== 'coach' ? menuCard('Payment', 'credit', 'payment') : ''}
         ${menuCard('Fixtures & Results', 'trophy', 'fixtures')}
         ${menuCard('Matchday Squad', 'users', 'squads')}
         ${menuCard('Tournaments', 'calendar', 'tournaments')}
-        ${menuCard('SYL League Centre', 'trophy', 'league-standings')}
+        ${menuCard('LEAGUE CENTRE', 'trophy', 'league-standings')}
 
         ${canManage() ? `
           ${menuCard('Player Management', 'user', 'player-management')}
