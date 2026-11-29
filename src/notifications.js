@@ -300,6 +300,7 @@ export function initNotificationCenter({
       await navigate('attendance')
     } else if (action === 'open-announcement') {
       await markAnnouncementRead(target.dataset.id)
+      await loadNotifications()
       removeLayer()
       await navigate('announcements')
     }
