@@ -42,6 +42,7 @@ let announcements = []
 let squadSelections = []
 let coachAccounts = []
 let teamCoachAssignments = []
+let coachAssignedTeamNames = new Set()
 
 const notificationCenter = initNotificationCenter({
   supabase,
@@ -159,7 +160,11 @@ function isAdmin() {
 }
 
 function visiblePlayers() {
-  return profile?.role === 'parent' ? linkedPlayers : players
+  if (profile?.role === 'parent') return linkedPlayers
+  if (profile?.role === 'coach') {
+    return players.filter(player => coachAssignedTeamNames.has(player.age_group))
+  }
+  return players
 }
 
 function showMessage(message) {
@@ -226,6 +231,11 @@ async function loadTeams() {
 
   if (error) {
     console.error('Teams could not be loaded:', error.message)
+    if (profile?.role === 'coach') {
+      teams = []
+      coachAssignedTeamNames = new Set()
+      throw error
+    }
     teams = DEFAULT_TEAMS.map((name, index) => ({
       id: `fallback-${index}`,
       name,
@@ -236,8 +246,23 @@ async function loadTeams() {
   }
 
   teams = data || []
+  coachAssignedTeamNames = new Set()
 
-  if (!teams.length) {
+  if (profile?.role === 'coach') {
+    const { data: assignments, error: assignmentError } = await supabase
+      .from('team_coaches')
+      .select('team_id')
+      .eq('coach_user_id', user.id)
+
+    if (assignmentError) {
+      teams = []
+      throw new Error('Your team assignments could not be loaded: ' + assignmentError.message)
+    }
+
+    const assignedIds = new Set((assignments || []).map(row => String(row.team_id)))
+    teams = teams.filter(team => assignedIds.has(String(team.id)) && team.is_active !== false)
+    coachAssignedTeamNames = new Set(teams.map(team => team.name))
+  } else if (!teams.length) {
     teams = DEFAULT_TEAMS.map((name, index) => ({
       id: `fallback-${index}`,
       name,
@@ -408,6 +433,10 @@ async function loadPlayers() {
   if (error) throw error
 
   players = data || []
+
+  if (profile.role === 'coach') {
+    players = players.filter(player => coachAssignedTeamNames.has(player.age_group))
+  }
 
   if (profile.role === 'parent') {
     const { data: links, error: linkError } = await supabase
@@ -599,7 +628,7 @@ function homePage() {
       <section class="menu-grid">
         ${menuCard('Announcement', 'megaphone', 'announcements')}
         ${menuCard('Player Profiles', 'users', 'profile')}
-        ${menuCard('Payment', 'credit', 'payment')}
+${profile.role !== 'coach' ? menuCard('Payment', 'credit', 'payment') : ''}
         ${menuCard('Attendance', 'calendar', 'attendance')}
         ${menuCard('Fixtures & Results', 'trophy', 'fixtures')}
         ${menuCard('Matchday Squad', 'users', 'squads')}
@@ -609,8 +638,8 @@ function homePage() {
         ${canManage() ? `
           ${menuCard('Player Management', 'user', 'player-management')}
           ${menuCard('Squad Management', 'football', 'squad-management')}
-          ${menuCard('Team Management', 'shield', 'team-management')}
         ` : ''}
+        ${isAdmin() ? menuCard('Team Management', 'shield', 'team-management') : ''}
 
         ${canManage() ? menuCard('Trial Applications', 'calendar', 'trial-applications') : ''}
         ${menuCard('Videos', 'video', 'videos')}
@@ -619,7 +648,7 @@ function homePage() {
       </section>
 
       <div class="section-heading">
-        <h3>${profile.role === 'parent' ? 'My Teams' : 'Academy Teams'}</h3>
+        <h3>${profile.role === 'parent' || profile.role === 'coach' ? 'My Teams' : 'Academy Teams'}</h3>
       </div>
 
       <section class="team-grid">
@@ -820,7 +849,11 @@ async function teamCoachAssignmentLabel(teamId) {
 }
 
 async function teamManagementPage() {
-  if (staffOnlyPage()) return ''
+  if (!isAdmin()) {
+    currentPage = 'home'
+    render()
+    return ''
+  }
 
   coachAccounts = []
   if (isAdmin()) {
@@ -912,7 +945,7 @@ async function teamManagementPage() {
 
 async function createTeam(event) {
   event.preventDefault()
-  if (!canManage()) return
+  if (!isAdmin()) return
 
   const name = document.querySelector('#new-team-name').value.trim().toUpperCase()
   const coach_name = document.querySelector('#new-team-coach').value.trim() || null
@@ -983,7 +1016,7 @@ async function assignTeamCoach(id) {
 }
 
 async function editTeam(id) {
-  if (!canManage()) return
+  if (!isAdmin()) return
 
   const team = teams.find(t => String(t.id) === String(id))
   if (!team) return showMessage('Team not found.')
@@ -1032,7 +1065,7 @@ async function editTeam(id) {
 }
 
 async function archiveTeam(id, name) {
-  if (!canManage()) return
+  if (!isAdmin()) return
   if (teamPlayerCount(name) > 0) {
     return showMessage('Move all players out of this team before archiving it.')
   }
@@ -1051,7 +1084,7 @@ async function archiveTeam(id, name) {
 }
 
 async function restoreTeam(id) {
-  if (!canManage()) return
+  if (!isAdmin()) return
 
   const { error } = await supabase.from('teams')
     .update({ is_active: true })
@@ -1470,7 +1503,7 @@ async function attendancePage() {
 
   const visibleTeams = [...new Set(roster.map(p => p.age_group))]
   const activities = (data || []).filter(a =>
-    canManage() || !a.age_group || visibleTeams.includes(a.age_group)
+    profile.role === 'admin' || !a.age_group || visibleTeams.includes(a.age_group)
   )
 
   let responses = []
@@ -1727,7 +1760,7 @@ async function loadFixtures() {
 
   const names = [...new Set(visiblePlayers().map(p => p.age_group))]
   fixtures = (data || []).filter(f =>
-    canManage() || !f.age_group || names.includes(f.age_group)
+    profile.role === 'admin' || !f.age_group || names.includes(f.age_group)
   )
 }
 
@@ -1997,7 +2030,7 @@ async function loadAnnouncements() {
 
   const names = [...new Set(visiblePlayers().map(p => p.age_group))]
   announcements = (data || []).filter(a =>
-    canManage() || !a.age_group || names.includes(a.age_group)
+    profile.role === 'admin' || !a.age_group || names.includes(a.age_group)
   )
 }
 
@@ -2615,7 +2648,7 @@ const videoPortal = initVideoPortal({
 
 const leagueStandingsPortal = initLeagueStandings({
   supabase,
-  canManage,
+  canManage: () => canManage() && profile?.role !== 'coach',
   esc,
   formatDate,
   showMessage
@@ -2668,7 +2701,12 @@ async function render() {
     } else if (currentPage === 'player') {
       root.innerHTML = playerPage()
     } else if (currentPage === 'team-management') {
-      root.innerHTML = await teamManagementPage()
+      if (!isAdmin()) {
+        currentPage = 'home'
+        root.innerHTML = homePage()
+      } else {
+        root.innerHTML = await teamManagementPage()
+      }
     } else if (currentPage === 'player-management') {
       root.innerHTML = playerManagementPage()
     } else if (currentPage === 'squad-management') {
@@ -2686,7 +2724,12 @@ async function render() {
     } else if (currentPage === 'league-standings') {
       root.innerHTML = await leagueStandingsPortal.render()
     } else if (currentPage === 'payment') {
-      root.innerHTML = placeholderPage('Payment', 'credit', 'Payment information will be available here.')
+      if (profile?.role === 'coach') {
+        currentPage = 'home'
+        root.innerHTML = homePage()
+      } else {
+        root.innerHTML = placeholderPage('Payment', 'credit', 'Payment information will be available here.')
+      }
     } else if (currentPage === 'videos') {
       await videoPortal.renderVideos()
     } else {
