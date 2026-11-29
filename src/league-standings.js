@@ -6,6 +6,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   let standings = [];
   let matches = [];
   let selectedId = '';
+  let selectedAgeGroup = 'U8';
+  const ageGroups = ['U8', 'U9', 'U10', 'U11', 'U12', 'U15'];
   let loadingError = '';
 
   const activeCompetition = () => competitions.find(c => String(c.id) === String(selectedId));
@@ -77,8 +79,9 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     ]);
     if (competitionResult.error) throw competitionResult.error;
     competitions = competitionResult.data || [];
-    if (!selectedId || !competitions.some(c => String(c.id) === String(selectedId))) {
-      selectedId = competitions[0] ? String(competitions[0].id) : '';
+    const ageCompetitions = competitions.filter(c => String(c.age_group).toUpperCase() === selectedAgeGroup);
+    if (!selectedId || !ageCompetitions.some(c => String(c.id) === String(selectedId))) {
+      selectedId = ageCompetitions[0] ? String(ageCompetitions[0].id) : '';
     }
     standings = [];
     matches = [];
@@ -164,10 +167,29 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   function competitionOptions() {
-    return competitions.map(c =>
+    return competitions.filter(c => String(c.age_group).toUpperCase() === selectedAgeGroup).map(c =>
       '<option value="' + esc(c.id) + '" ' + (String(c.id) === String(selectedId) ? 'selected' : '') + '>' +
-      esc(c.age_group + ' ' + c.division + ' · ' + c.season) + '</option>'
+      esc(c.division + ' · ' + c.season) + '</option>'
     ).join('');
+  }
+
+  function ageGroupNavigation() {
+    return '<nav class="ls-age-groups" aria-label="SYL age groups">' + ageGroups.map(group =>
+      '<button type="button" class="ls-age-group ' + (group === selectedAgeGroup ? 'is-active' : '') + '" data-ls-age-group="' + group + '" aria-pressed="' + (group === selectedAgeGroup) + '">' + group + '</button>'
+    ).join('') + '</nav>';
+  }
+
+  function createCompetitionForm() {
+    if (!canManage()) return '';
+    return '<details class="ls-admin-block ls-create-competition" ' + (competitions.some(c => String(c.age_group).toUpperCase() === selectedAgeGroup) ? '' : 'open') + '>' +
+      '<summary>Create a competition from scratch</summary>' +
+      '<p class="ls-help">Create a new SYL competition for this age group. You can then add fixtures and results or import a standings CSV.</p>' +
+      '<form id="ls-competition-form" class="ls-form-grid">' +
+      '<label>Age group<select name="age_group" required>' + ageGroups.map(group => '<option value="' + group + '" ' + (group === selectedAgeGroup ? 'selected' : '') + '>' + group + '</option>').join('') + '</select></label>' +
+      '<label>Division<input name="division" required maxlength="80" placeholder="e.g. Division 1"></label>' +
+      '<label>Season<input name="season" required maxlength="20" value="2026" placeholder="e.g. 2026"></label>' +
+      '<label>Official source URL (optional)<input name="source_url" type="url" placeholder="https://"></label>' +
+      '<button class="ls-primary ls-wide" type="submit">Create competition</button></form></details>';
   }
 
   function standingsTable() {
@@ -188,9 +210,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   function staffPanel() {
     if (!canManage()) return '';
+    const c = activeCompetition();
     return '<section class="ls-admin">' +
-      '<div class="ls-admin-heading"><div><span class="ls-kicker">STAFF TOOLS</span><h3>Manage this competition</h3></div></div>' +
-      '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition.</p>' +
+      '<div class="ls-admin-heading"><div><span class="ls-kicker">ADMIN TOOLS</span><h3>Manage SYL competitions</h3></div></div>' +
+      createCompetitionForm() +
+      (c ? '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition.</p>' +
       '<details class="ls-admin-block" open><summary>Add a fixture or result</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
       '<label>Date<input name="match_date" type="date" required></label>' +
@@ -199,7 +223,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       '<label>Home score<input name="home_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
       '<label>Away score<input name="away_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
       '<button class="ls-primary ls-wide" type="submit">Save fixture / result</button></form></details>' +
-      '<p class="ls-help">Points system: 3 for a win, 1 for a draw, 0 for a loss. Enter all results for the season to produce a complete and accurate table.</p>' +
+      '<p class="ls-help">Points system: 3 for a win, 1 for a draw, 0 for a loss. Enter all results for the season to produce a complete and accurate table.</p>' :
+      '<div class="ls-empty"><strong>No competition created for ' + selectedAgeGroup + ' yet</strong><span>Create one above to begin adding fixtures, results and standings.</span></div>') +
       '</section>';
   }
 
@@ -220,9 +245,10 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const c = activeCompetition();
     return '<main class="container ls-page">' +
       '<button class="back-btn" data-action="home">← Back to Home</button>' +
-      '<header class="ls-hero"><div><span class="ls-kicker">GAULOIS AERION ACADEMY</span><h2>League Standings</h2>' +
+      '<header class="ls-hero"><div><span class="ls-kicker">GAULOIS AERION ACADEMY</span><h2>LEAGUE CENTRE</h2>' +
       '<p>Singapore Youth League · Competition tables and results</p></div><span class="ls-hero-icon">🏆</span></header>' +
-      (competitions.length ? '<section class="ls-competition-picker"><label for="ls-competition">Select competition</label>' +
+      ageGroupNavigation() +
+      (competitions.some(item => String(item.age_group).toUpperCase() === selectedAgeGroup) ? '<section class="ls-competition-picker"><label for="ls-competition">Select ' + selectedAgeGroup + ' competition</label>' +
         '<select id="ls-competition">' + competitionOptions() + '</select></section>' : '') +
       (c ? '<section class="ls-competition-title"><div><span class="ls-kicker">' + esc(c.season) + ' SEASON</span>' +
         '<h3>' + esc(c.age_group + ' ' + c.division) + '</h3><p>League table</p></div>' +
@@ -233,7 +259,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         (standings.length ? esc(new Date(Math.max(...standings.map(r => new Date(r.updated_at || 0).getTime()).filter(Number.isFinite))).toLocaleDateString('en-SG')) : 'Not yet updated') +
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
-        '<div class="ls-empty"><strong>No SYL competitions configured</strong><span>Staff can add each age-group and division separately. No teams or standings have been invented.</span></div>') +
+        '<div class="ls-empty"><strong>No competition configured for ' + selectedAgeGroup + '</strong><span>Administrators can create a competition from scratch. No teams or standings have been invented.</span></div>') +
       staffPanel() + '</main>';
   }
 
@@ -244,7 +270,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     } catch (error) {
       loadingError = error.message || 'Unable to load League Standings.';
       return '<main class="container ls-page"><button class="back-btn" data-action="home">← Back to Home</button>' +
-        '<header class="ls-hero"><div><span class="ls-kicker">GAULOIS AERION ACADEMY</span><h2>League Standings</h2></div></header>' +
+        '<header class="ls-hero"><div><span class="ls-kicker">GAULOIS AERION ACADEMY</span><h2>LEAGUE CENTRE</h2></div></header>' +
         '<div class="ls-error"><strong>Standings could not be loaded.</strong><span>' + esc(loadingError) +
         '</span><small>Check that the League Standings SQL migration has been run and the Supabase permissions are in place.</small></div></main>';
     }
@@ -261,6 +287,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     if (!age_group || !division || !season) return showMessage('Complete the age group, division and season.');
     const { data: created, error } = await supabase.from('syl_competitions').insert({ age_group, division, season, source_url, created_by: (await supabase.auth.getUser()).data.user?.id }).select('id').single();
     if (error) return showMessage('Unable to create competition: ' + error.message);
+    selectedAgeGroup = age_group;
     selectedId = String(created.id);
     showMessage('Competition created.');
     rootRefresh();
@@ -325,6 +352,14 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const root = document.querySelector('#app');
     if (root) root.innerHTML = await render();
   }
+
+  document.addEventListener('click', async event => {
+    const ageButton = event.target?.closest('[data-ls-age-group]');
+    if (!ageButton) return;
+    selectedAgeGroup = ageButton.dataset.lsAgeGroup;
+    selectedId = '';
+    await rootRefresh();
+  });
 
   document.addEventListener('change', async event => {
     if (event.target?.id === 'ls-competition') {
