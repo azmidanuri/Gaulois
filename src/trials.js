@@ -217,7 +217,9 @@ export function initTrialPortal({
     const counts = {
       new: applications.filter(item => item.status === 'new').length,
       contacted: applications.filter(item => item.status === 'contacted').length,
-      confirmed: applications.filter(item => item.status === 'confirmed').length,
+      // Once a trialist has attended, they should move out of the
+      // Confirmed summary count and be represented under Attended instead.
+      confirmed: applications.filter(item => item.status === 'confirmed' && item.attendance !== 'attended').length,
       attended: applications.filter(item => item.attendance === 'attended').length
     }
 
