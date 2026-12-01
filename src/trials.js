@@ -328,12 +328,33 @@ Gaulois Aerion Academy`
       staff_notes: String(formData.get('staff_notes') || '').trim(),
       coach_feedback: String(formData.get('coach_feedback') || '').trim()
     }
-    const { error } = await supabase
+    if (!id) throw new Error('The trial application could not be identified. Please reopen it and try again.')
+
+    const { data, error } = await supabase
       .from('trial_applications')
       .update(update)
       .eq('id', id)
-    if (error) throw error
-    showMessage('Trial application updated.')
+      .select('id, coach_feedback, updated_at')
+      .maybeSingle()
+
+    if (error) {
+      console.error('Trial application update failed:', error)
+      throw new Error(error.message || 'The trial application could not be updated.')
+    }
+
+    // Supabase can return no error when RLS filters an UPDATE to zero rows.
+    // Require a returned row before telling staff that the feedback was saved.
+    if (!data) {
+      throw new Error('Nothing was saved. Your account may not have permission to update this application, or the application no longer exists. Please refresh and try again.')
+    }
+
+    const savedFeedback = String(data.coach_feedback || '')
+    const enteredFeedback = String(update.coach_feedback || '')
+    if (savedFeedback !== enteredFeedback) {
+      throw new Error('The application update did not save the coach feedback. Please try again.')
+    }
+
+    showMessage('Trial application and coach feedback updated successfully.')
     await rerender()
   }
 
