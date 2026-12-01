@@ -301,7 +301,7 @@ Gaulois Aerion Academy`
           <textarea id="trial-staff-notes" name="staff_notes" rows="3" maxlength="2000" placeholder="Record parent contact or arrangements">${esc(selected.staff_notes || '')}</textarea>
           <label for="trial-coach-feedback">Coach feedback</label>
           <textarea id="trial-coach-feedback" name="coach_feedback" rows="3" maxlength="2000" placeholder="Record coach observations after the trial">${esc(selected.coach_feedback || '')}</textarea>
-          <button type="submit" class="primary-btn">Save Application Update</button>
+          <button type="button" class="primary-btn" data-action="trial-save">Save Application Update</button>
         </form>
         <section class="trial-detail-card trial-message-card">
           <h3>Parent follow-up messages</h3>
@@ -417,6 +417,23 @@ Gaulois Aerion Academy`
     } else if (action === 'trial-view') {
       selectedApplicationId = target.dataset.id
       await rerender()
+    } else if (action === 'trial-save') {
+      event.preventDefault()
+      const form = root.querySelector('#trial-review-form')
+      const button = target
+      if (!form || button.disabled) return
+      const originalText = button.textContent
+      button.disabled = true
+      button.textContent = 'Saving…'
+      try {
+        await saveApplication(form)
+      } catch (error) {
+        console.error('Trial application update failed:', error)
+        showMessage(error.message || 'The trial application could not be updated.')
+      } finally {
+        button.disabled = false
+        button.textContent = originalText
+      }
     } else if (action === 'trial-back-list') {
       selectedApplicationId = null
       await rerender()
