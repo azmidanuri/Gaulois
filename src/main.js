@@ -575,21 +575,51 @@ async function logout() {
 // SHARED LAYOUT AND HOME
 
 function header() {
-  return `
+  const role = profile?.role || 'parent'
+  const navItems = role === 'admin'
+    ? [
+        ['home', 'Home', 'home'],
+        ['teams', 'Teams', 'team-management'],
+        ['trials', 'Trials', 'trial-applications'],
+        ['more', 'More', 'staff-accounts']
+      ]
+    : role === 'coach'
+      ? [
+          ['home', 'Home', 'home'],
+          ['teams', 'My Teams', 'profile'],
+          ['attendance', 'Attendance', 'attendance'],
+          ['trials', 'Trials', 'trial-applications']
+        ]
+      : [
+          ['home', 'Home', 'home'],
+          ['players', 'Players', 'profile'],
+          ['attendance', 'Attendance', 'attendance'],
+          ['fixtures', 'Fixtures', 'fixtures']
+        ]
+  return \`
     <header class="topbar">
       <div class="brand">
         <img src="/gaulois-logo.png" class="portal-logo" alt="Gaulois Aerion">
         <div>
           <div class="brand-name">Gaulois Aerion Academy</div>
-          <small>Parent & Team Portal</small>
+          <small>\${role === 'admin' ? 'Academy Administration' : role === 'coach' ? 'Coach Portal' : 'Parent & Player Portal'}</small>
         </div>
       </div>
       <div class="topbar-actions">
-        ${notificationCenter.headerButton()}
+        \${notificationCenter.headerButton()}
         <button class="logout-btn" data-action="logout">Logout</button>
       </div>
     </header>
-  `
+    <nav class="ga-bottom-nav" aria-label="Main navigation">
+      \${navItems.map(([key, label, page]) => \`
+        <button type="button" class="ga-bottom-nav-item \${currentPage === page || (key === 'home' && currentPage === 'home') ? 'active' : ''}"
+          data-action="\${page === 'home' ? 'home' : 'page'}" \${page === 'home' ? '' : 'data-page="' + page + '"'}>
+          <span class="ga-bottom-nav-icon">\${key === 'home' ? icon('shield', 19) : key === 'teams' || key === 'players' ? icon('users', 19) : key === 'attendance' ? icon('calendar', 19) : key === 'fixtures' ? icon('trophy', 19) : key === 'trials' ? icon('clock', 19) : icon('plus', 19)}</span>
+          <span>\${label}</span>
+        </button>
+      \`).join('')}
+    </nav>
+  \`
 }
 
 function menuCard(title, iconName, page) {
@@ -605,70 +635,121 @@ function menuCard(title, iconName, page) {
 
 function homePage() {
   const roster = visiblePlayers()
-  const names = (profile.role === 'parent'
+  const isParent = profile.role === 'parent'
+  const isCoach = profile.role === 'coach'
+  const roleLabel = isAdmin() ? 'ADMIN DASHBOARD' : isCoach ? 'COACH DASHBOARD' : 'PARENT DASHBOARD'
+  const greeting = (profile.full_name || 'there').trim().split(/\s+/)[0]
+  const names = (isParent
     ? [...new Set(roster.map(p => p.age_group).filter(Boolean))]
-    : teamNames()).sort((a, b) => a.localeCompare(b, undefined, {
-      numeric: true,
-      sensitivity: 'base'
-    }))
-
-  const visibleTeams = names.map(name => findTeam(name) || {
-    name,
-    coach_name: null
-  })
-
-  return `
-    ${header()}
-    <main class="container">
-      <div class="welcome-section">
-        <h2>Welcome, ${esc(profile.full_name || 'User')}</h2>
-        <p class="muted">Select a section to continue.</p>
-      </div>
-
-      <section class="menu-grid">
-        ${menuCard('Announcement', 'megaphone', 'announcements')}
-        ${menuCard('Player Profiles', 'users', 'profile')}
-${profile.role !== 'coach' ? menuCard('Payment', 'credit', 'payment') : ''}
-        ${menuCard('Attendance', 'calendar', 'attendance')}
-        ${menuCard('Fixtures & Results', 'trophy', 'fixtures')}
-        ${menuCard('Matchday Squad', 'users', 'squads')}
-        ${menuCard('Tournaments', 'calendar', 'tournaments')}
-        ${menuCard('LEAGUE CENTRE', 'trophy', 'league-standings')}
-
-        ${canManage() ? `
-          ${menuCard('Player Management', 'user', 'player-management')}
-          ${menuCard('Squad Management', 'football', 'squad-management')}
-        ` : ''}
-        ${isAdmin() ? menuCard('Team Management', 'shield', 'team-management') : ''}
-
-        ${canManage() ? menuCard('Trial Applications', 'calendar', 'trial-applications') : ''}
-        ${menuCard('Videos', 'video', 'videos')}
-        ${isAdmin() ? menuCard('Staff Account Management', 'shield', 'staff-accounts') : ''}
-        ${isAdmin() ? menuCard('Admin Parent Management', 'users', 'parent-management') : ''}
+    : teamNames()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+  const visibleTeams = names.map(name => findTeam(name) || { name, coach_name: null })
+  const quickLinks = isAdmin()
+    ? [
+        ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'],
+        ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
+        ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
+        ['Staff Accounts', 'user', 'staff-accounts', 'Manage academy staff access'],
+        ['League Centre', 'trophy', 'league-standings', 'Competitions, tables and results'],
+        ['Announcements', 'megaphone', 'announcements', 'Publish academy updates']
+      ]
+    : isCoach
+      ? [
+          ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'],
+          ['Trial Applications', 'clock', 'trial-applications', 'View applications across all age groups'],
+          ['Fixtures & Results', 'trophy', 'fixtures', 'Prepare for upcoming matches'],
+          ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
+          ['Player Profiles', 'users', 'profile', 'Browse your assigned teams'],
+          ['Videos', 'video', 'videos', 'View and share team footage']
+        ]
+      : [
+          ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'],
+          ['Fixtures & Results', 'trophy', 'fixtures', 'See upcoming matches and results'],
+          ['Tournaments', 'calendar', 'tournaments', 'Confirm player availability'],
+          ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
+          ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
+          ['Videos', 'video', 'videos', 'Watch team footage']
+        ]
+  const metricCards = isAdmin()
+    ? [
+        ['Teams', visibleTeams.length, 'Active academy teams', 'team-management'],
+        ['Players', players.length, 'Registered players', 'player-management'],
+        ['Staff', coachAccounts.length || '—', 'Staff account management', 'staff-accounts']
+      ]
+    : isCoach
+      ? [
+          ['My Teams', visibleTeams.length, 'Assigned age groups', 'profile'],
+          ['Players', roster.length, 'Players in assigned teams', 'profile'],
+          ['Trials', 'All', 'Applications across age groups', 'trial-applications']
+        ]
+      : [
+          ['My Players', linkedPlayers.length, 'Linked player profiles', 'profile'],
+          ['My Teams', names.length, 'Teams represented by your players', 'profile'],
+          ['Updates', 'New', 'Announcements and notifications', 'announcements']
+        ]
+  return \`
+    \${header()}
+    <main class="container ga-dashboard">
+      <section class="ga-dashboard-welcome">
+        <div>
+          <span class="ga-dashboard-eyebrow">\${roleLabel}</span>
+          <h1>Welcome back, \${esc(greeting)}</h1>
+          <p>\${isAdmin() ? 'Your academy overview and management shortcuts.' : isCoach ? 'Your teams, player groups and coaching tasks.' : 'Your players, upcoming activities and academy updates.'}</p>
+        </div>
+        <div class="ga-dashboard-mark">\${icon(isAdmin() ? 'shield' : isCoach ? 'football' : 'users', 27)}</div>
       </section>
 
-      <div class="section-heading">
-        <h3>${profile.role === 'parent' || profile.role === 'coach' ? 'My Teams' : 'Academy Teams'}</h3>
-      </div>
+      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
+        \${metricCards.map(([label, value, detail, page]) => \`
+          <button class="ga-metric-card" type="button" data-action="page" data-page="\${page}">
+            <span>\${label}</span><strong>\${value}</strong><small>\${detail}</small>
+          </button>
+        \`).join('')}
+      </section>
 
-      <section class="team-grid">
-        ${visibleTeams.map(team => {
-          const count = roster.filter(p => p.age_group === team.name).length
-          return `
-            <article class="team-card" data-action="team" data-team="${esc(team.name)}">
-              <div class="team-card-icon">${icon('football', 25)}</div>
-              <h3>${esc(team.name)}</h3>
-              <p class="player-count">${count} ${count === 1 ? 'Player' : 'Players'}</p>
-              ${team.coach_name ? `<span>Coach: ${esc(team.coach_name)}</span>` : ''}
-              <span>View full roster ${icon('arrow', 14)}</span>
-            </article>
-          `
-        }).join('') || '<div class="empty-state">No teams available.</div>'}
+      \${isCoach ? \`
+        <section class="ga-dashboard-note">
+          <span class="ga-note-icon">\${icon('info', 18)}</span>
+          <p><strong>Trial applications:</strong> You can view applications for every age group. Team and player management remains limited to your assigned teams.</p>
+        </section>
+      \` : ''}
+
+      <section class="ga-dashboard-section">
+        <div class="ga-dashboard-section-heading">
+          <div><span class="ga-dashboard-eyebrow">GET STARTED</span><h2>Quick access</h2></div>
+          <span>\${quickLinks.length} sections</span>
+        </div>
+        <div class="ga-dashboard-shortcuts">
+          \${quickLinks.map(([title, iconName, page, description]) => \`
+            <button class="ga-shortcut-card" type="button" data-action="page" data-page="\${page}">
+              <span class="ga-shortcut-icon">\${icon(iconName, 21)}</span>
+              <span class="ga-shortcut-copy"><strong>\${title}</strong><small>\${description}</small></span>
+              <span class="ga-shortcut-arrow">\${icon('arrow', 16)}</span>
+            </button>
+          \`).join('')}
+        </div>
+      </section>
+
+      <section class="ga-dashboard-section ga-teams-section">
+        <div class="ga-dashboard-section-heading">
+          <div><span class="ga-dashboard-eyebrow">\${isParent || isCoach ? 'YOUR SQUADS' : 'ACADEMY OVERVIEW'}</span><h2>\${isParent || isCoach ? 'My Teams' : 'Academy Teams'}</h2></div>
+          <span>\${visibleTeams.length} teams</span>
+        </div>
+        <div class="ga-dashboard-team-grid">
+          \${visibleTeams.map(team => {
+            const count = roster.filter(p => p.age_group === team.name).length
+            return \`
+              <button class="ga-dashboard-team-card" type="button" data-action="team" data-team="\${esc(team.name)}">
+                <span class="ga-team-card-icon">\${icon('football', 22)}</span>
+                <span class="ga-team-card-copy"><strong>\${esc(team.name)}</strong><small>\${count} \${count === 1 ? 'player' : 'players'}\${team.coach_name && isAdmin() ? ' · ' + esc(team.coach_name) : ''}</small></span>
+                <span class="ga-shortcut-arrow">\${icon('arrow', 15)}</span>
+              </button>
+            \`
+          }).join('') || '<div class="empty-state">No teams available.</div>'}
+        </div>
       </section>
     </main>
-  `
+  \`
 }
-
 // ROSTER AND PLAYER PROFILES
 
 function rosterPage() {
