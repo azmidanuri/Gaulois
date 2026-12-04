@@ -307,7 +307,7 @@ Gaulois Aerion Academy`
           <textarea id="trial-staff-notes" name="staff_notes" rows="3" maxlength="2000" placeholder="Record parent contact or arrangements">${esc(selected.staff_notes || '')}</textarea>
           <label for="trial-coach-feedback">Coach feedback</label>
           <textarea id="trial-coach-feedback" name="coach_feedback" rows="3" maxlength="2000" placeholder="Record coach observations after the trial">${esc(selected.coach_feedback || '')}</textarea>
-          <button type="submit" class="primary-btn">Save Application Update</button>
+          <button type="button" class="primary-btn" data-action="trial-save">Save Application Update</button>
           <p id="trial-save-feedback" class="trial-save-feedback" role="status" aria-live="polite"></p>
         </form>
         <section class="trial-detail-card trial-message-card">
@@ -437,6 +437,30 @@ Gaulois Aerion Academy`
     } else if (action === 'trial-view') {
       selectedApplicationId = target.dataset.id
       await rerender()
+    } else if (action === 'trial-save') {
+      event.preventDefault()
+      const form = root.querySelector('#trial-review-form')
+      if (!form || target.disabled) return
+      const originalText = target.textContent
+      target.disabled = true
+      target.textContent = 'Saving…'
+      try {
+        await saveApplication(form)
+      } catch (error) {
+        console.error('Trial application update failed:', error)
+        const feedback = root.querySelector('#trial-save-feedback')
+        if (feedback) {
+          feedback.textContent = error.message || 'The trial application could not be updated.'
+          feedback.dataset.state = 'error'
+        }
+      } finally {
+        // The detail view may have been replaced after a successful save.
+        const currentButton = root.querySelector('[data-action="trial-save"]')
+        if (currentButton) {
+          currentButton.disabled = false
+          currentButton.textContent = originalText
+        }
+      }
     } else if (action === 'trial-back-list') {
       selectedApplicationId = null
       await rerender()
