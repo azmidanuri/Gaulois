@@ -3,6 +3,7 @@ const STATUS_OPTIONS = [
   ['new', 'New application'],
   ['contacted', 'Parent contacted'],
   ['confirmed', 'Trial confirmed'],
+  ['successful', 'Successful'],
   ['cancelled', 'Cancelled'],
   ['unsuccessful', 'Unsuccessful']
 ]
@@ -220,7 +221,8 @@ export function initTrialPortal({
       // Once a trialist has attended, they should move out of the
       // Confirmed summary count and be represented under Attended instead.
       confirmed: applications.filter(item => item.status === 'confirmed' && item.attendance !== 'attended').length,
-      attended: applications.filter(item => item.attendance === 'attended').length
+      attended: applications.filter(item => item.attendance === 'attended').length,
+      successful: applications.filter(item => item.status === 'successful').length
     }
 
     const list = applications.length
@@ -249,6 +251,7 @@ export function initTrialPortal({
             <div><strong>${counts.contacted}</strong><span>Contacted</span></div>
             <div><strong>${counts.confirmed}</strong><span>Confirmed</span></div>
             <div><strong>${counts.attended}</strong><span>Attended</span></div>
+            <div><strong>${counts.successful}</strong><span>Successful</span></div>
           </section>
           <div class="section-heading"><h3>All applications</h3><span class="muted">${applications.length} total</span></div>
           <section class="trial-application-list">${list}</section>
