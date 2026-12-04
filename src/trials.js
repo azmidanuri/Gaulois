@@ -308,6 +308,7 @@ Gaulois Aerion Academy`
           <label for="trial-coach-feedback">Coach feedback</label>
           <textarea id="trial-coach-feedback" name="coach_feedback" rows="3" maxlength="2000" placeholder="Record coach observations after the trial">${esc(selected.coach_feedback || '')}</textarea>
           <button type="submit" class="primary-btn">Save Application Update</button>
+          <p id="trial-save-feedback" class="trial-save-feedback" role="status" aria-live="polite"></p>
         </form>
         <section class="trial-detail-card trial-message-card">
           <h3>Parent follow-up messages</h3>
@@ -368,8 +369,13 @@ Gaulois Aerion Academy`
       throw new Error(`The update was not confirmed for ${mismatch.replace('_', ' ')}. Please try again.`)
     }
 
-    showMessage('Trial application and coach feedback updated successfully.')
-    await rerender()
+    // Refresh this detail view directly so the selected application remains open.
+    root.innerHTML = await renderAdminPage()
+    const feedback = root.querySelector('#trial-save-feedback')
+    if (feedback) {
+      feedback.textContent = 'Saved successfully. The application status and feedback have been updated.'
+      feedback.dataset.state = 'success'
+    }
   }
 
   async function copyMessage(id, type) {
@@ -525,7 +531,11 @@ Gaulois Aerion Academy`
         await saveApplication(form)
       } catch (error) {
         console.error('Trial application update failed:', error)
-        showMessage(error.message || 'The trial application could not be updated.')
+        const feedback = root.querySelector('#trial-save-feedback')
+        if (feedback) {
+          feedback.textContent = error.message || 'The trial application could not be updated.'
+          feedback.dataset.state = 'error'
+        }
       } finally {
         if (submit) {
           submit.disabled = false
