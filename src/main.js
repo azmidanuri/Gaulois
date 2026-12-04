@@ -673,7 +673,7 @@ function homePage() {
     ? [
         ['Teams', visibleTeams.length, 'Active academy teams', 'team-management'],
         ['Players', players.length, 'Registered players', 'player-management'],
-        ['Staff', coachAccounts.length || '—', 'Staff account management', 'staff-accounts']
+        ['Trials', 'All', 'Applications awaiting review', 'trial-applications']
       ]
     : isCoach
       ? [
@@ -708,7 +708,7 @@ function homePage() {
 
       \${isCoach ? \`
         <section class="ga-dashboard-note">
-          <span class="ga-note-icon">\${icon('info', 18)}</span>
+          <span class="ga-note-icon">\${icon('shield', 18)}</span>
           <p><strong>Trial applications:</strong> You can view applications for every age group. Team and player management remains limited to your assigned teams.</p>
         </section>
       \` : ''}
