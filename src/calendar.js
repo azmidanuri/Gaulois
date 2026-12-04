@@ -64,7 +64,7 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
       push(next, { id: 'tournament-' + x.id, source: 'tournament', title: x.name, type: 'tournament', startDate: x.start_date, endDate: x.end_date, ageGroup: tg.join(', '), venue: x.location, description: x.description, allDay: true })
       if (x.registration_deadline) push(next, { id: 'deadline-' + x.id, source: 'deadline', title: (x.name || 'Tournament') + ' registration deadline', type: 'deadline', startDate: x.registration_deadline, ageGroup: tg.join(', '), description: 'Last day to register interest.', allDay: true })
     })
-    custom.forEach(x => push(next, { id: 'custom-' + x.id, source: 'custom', sourceId: x.id, title: x.title, type: x.event_type, startDate: x.event_date, endDate: x.end_date, startTime: x.start_time, endTime: x.end_time, ageGroup: x.age_group, venue: x.venue, description: x.description, allDay: x.all_day, editable: true }))
+    custom.forEach(x => push(next, { id: 'custom-' + x.id, source: 'custom', sourceId: x.id, title: x.title, type: x.event_type, startDate: x.event_date, endDate: x.end_date, startTime: x.start_time, endTime: x.end_time, ageGroup: x.age_group, venue: x.venue, description: x.description, allDay: x.all_day, editable: true, published: x.is_published === true }))
     events = next.sort((a, b) => (a.startDate + (a.startTime || '')).localeCompare(b.startDate + (b.startTime || '')))
   }
 
