@@ -221,7 +221,8 @@ export function initTrialPortal({
       // Once a trialist has attended, they should move out of the
       // Confirmed summary count and be represented under Attended instead.
       confirmed: applications.filter(item => item.status === 'confirmed' && item.attendance !== 'attended').length,
-      attended: applications.filter(item => item.attendance === 'attended').length,
+      // Successful trialists remain in the records but no longer count as merely attended.
+      attended: applications.filter(item => item.attendance === 'attended' && item.status !== 'successful').length,
       successful: applications.filter(item => item.status === 'successful').length
     }
 
