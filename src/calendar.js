@@ -166,6 +166,28 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
       '<div class="calendar-legend">' + ['training','fixture','tournament','academy_event','holiday','deadline'].map(x => '<span><i class="calendar-legend-dot calendar-type-' + x + '"></i>' + label(x) + '</span>').join('') + '</div>' +
       content + '<section class="calendar-upcoming-summary"><h3>Upcoming at a glance</h3>' +
       (shown().filter(x => x.startDate >= key(new Date())).slice(0, 5).map(pill).join('') || '<p class="calendar-empty-day">No upcoming events.</p>') + '</section></main>'
+
+    // Bind directly to the newly-rendered form so mobile/browser submission
+    // cannot fall through to a normal page reload.
+    const eventForm = root.querySelector('#calendar-event-form')
+    if (eventForm) {
+      eventForm.addEventListener('submit', async event => {
+        event.preventDefault()
+        event.stopPropagation()
+        const button = eventForm.querySelector('[type="submit"]')
+        if (button) { button.disabled = true; button.textContent = 'Saving…' }
+        try {
+          await save(eventForm)
+        } catch (error) {
+          console.error('Calendar save failed:', error)
+          showMessage(error.message || 'Calendar event could not be saved.')
+          if (button) {
+            button.disabled = false
+            button.textContent = editingId ? 'Save changes' : 'Create event'
+          }
+        }
+      })
+    }
   }
 
   async function renderCalendarPage() { await load(); renderPage() }
@@ -266,17 +288,5 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
   root.addEventListener('change', event => {
     if (event.target.id === 'calendar-team-filter') { teamFilter = event.target.value; renderPage() }
   })
-  root.addEventListener('submit', async event => {
-    if (event.target.id !== 'calendar-event-form') return
-    event.preventDefault()
-    const button = event.target.querySelector('[type="submit"]')
-    if (button) { button.disabled = true; button.textContent = 'Saving…' }
-    try { await save(event.target) }
-    catch (error) {
-      console.error(error); showMessage(error.message || 'Calendar event could not be saved.')
-      if (button) { button.disabled = false; button.textContent = editingId ? 'Save changes' : 'Create event' }
-    }
-  })
-
   return { renderCalendarPage }
 }
