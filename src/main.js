@@ -8,6 +8,8 @@ import './notifications.css'
 import { initLeagueStandings } from './league-standings.js'
 import './league-standings.css'
 import { initTrialPortal } from './trials.js'
+import { initCalendarPortal } from './calendar.js'
+import './calendar.css'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -71,6 +73,23 @@ const trialPortal = initTrialPortal({
     await render()
   },
   rerender: () => render()
+})
+
+const calendarPortal = initCalendarPortal({
+  supabase,
+  root,
+  getUser: () => user,
+  getProfile: () => profile,
+  getTeams: () => teams,
+  visiblePlayers,
+  canManage,
+  header,
+  backButton,
+  icon,
+  esc,
+  formatDate,
+  formatTime,
+  showMessage
 })
 
 // SVG ICONS
@@ -581,6 +600,7 @@ function header() {
         ['home', 'Home', 'home'],
         ['teams', 'Teams', 'team-management'],
         ['trials', 'Trials', 'trial-applications'],
+        ['calendar', 'Calendar', 'calendar'],
         ['more', 'More', 'staff-accounts']
       ]
     : role === 'coach'
@@ -588,13 +608,15 @@ function header() {
           ['home', 'Home', 'home'],
           ['teams', 'My Teams', 'profile'],
           ['attendance', 'Attendance', 'attendance'],
-          ['trials', 'Trials', 'trial-applications']
+          ['trials', 'Trials', 'trial-applications'],
+          ['calendar', 'Calendar', 'calendar']
         ]
       : [
           ['home', 'Home', 'home'],
           ['players', 'Players', 'profile'],
           ['attendance', 'Attendance', 'attendance'],
-          ['fixtures', 'Fixtures', 'fixtures']
+          ['fixtures', 'Fixtures', 'fixtures'],
+          ['calendar', 'Calendar', 'calendar']
         ]
   return `
     <header class="topbar">
@@ -614,7 +636,7 @@ function header() {
       ${navItems.map(([key, label, page]) => `
         <button type="button" class="ga-bottom-nav-item ${currentPage === page || (key === 'home' && currentPage === 'home') ? 'active' : ''}"
           data-action="${page === 'home' ? 'home' : 'page'}" ${page === 'home' ? '' : 'data-page="' + page + '"'}>
-          <span class="ga-bottom-nav-icon">${key === 'home' ? icon('shield', 19) : key === 'teams' || key === 'players' ? icon('users', 19) : key === 'attendance' ? icon('calendar', 19) : key === 'fixtures' ? icon('trophy', 19) : key === 'trials' ? icon('clock', 19) : icon('plus', 19)}</span>
+          <span class="ga-bottom-nav-icon">${key === 'home' ? icon('shield', 19) : key === 'teams' || key === 'players' ? icon('users', 19) : (key === 'attendance' || key === 'calendar') ? icon('calendar', 19) : key === 'fixtures' ? icon('trophy', 19) : key === 'trials' ? icon('clock', 19) : icon('plus', 19)}</span>
           <span>${label}</span>
         </button>
       `).join('')}
@@ -647,7 +669,8 @@ function homePage() {
   const visibleTeams = names.map(name => findTeam(name) || { name, coach_name: null })
   const quickLinks = isAdmin()
     ? [
-        ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'],
+        ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
+        ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'], 
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
         ['Staff Accounts', 'user', 'staff-accounts', 'Manage academy staff access'],
@@ -656,7 +679,8 @@ function homePage() {
       ]
     : isCoach
       ? [
-          ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'],
+          ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
+          ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'], 
           ['Trial Applications', 'clock', 'trial-applications', 'View applications across all age groups'],
           ['Fixtures & Results', 'trophy', 'fixtures', 'Prepare for upcoming matches'],
           ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
@@ -664,7 +688,8 @@ function homePage() {
           ['Videos', 'video', 'videos', 'View and share team footage']
         ]
       : [
-          ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'],
+          ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
+          ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'], 
           ['Fixtures & Results', 'trophy', 'fixtures', 'See upcoming matches and results'],
           ['Tournaments', 'calendar', 'tournaments', 'Confirm player availability'],
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
@@ -2796,6 +2821,8 @@ async function render() {
       root.innerHTML = squadManagementPage()
     } else if (currentPage === 'attendance') {
       await attendancePage()
+    } else if (currentPage === 'calendar') {
+      await calendarPortal.renderCalendarPage()
     } else if (currentPage === 'fixtures') {
       await fixturesPage()
     } else if (currentPage === 'announcements') {
