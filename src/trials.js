@@ -191,7 +191,7 @@ export function initTrialPortal({
   }
 
   function statusClass(status) {
-    if (status === 'confirmed') return 'success'
+    if (status === 'confirmed' || status === 'successful') return 'success'
     if (status === 'contacted') return 'info'
     if (status === 'cancelled' || status === 'unsuccessful') return 'danger'
     return 'warning'
