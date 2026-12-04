@@ -641,7 +641,9 @@ function homePage() {
   const greeting = (profile.full_name || 'there').trim().split(/\s+/)[0]
   const names = (isParent
     ? [...new Set(roster.map(p => p.age_group).filter(Boolean))]
-    : teamNames()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    : isCoach
+      ? teamNames().filter(name => coachAssignedTeamNames.has(name))
+      : teamNames()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
   const visibleTeams = names.map(name => findTeam(name) || { name, coach_name: null })
   const quickLinks = isAdmin()
     ? [
