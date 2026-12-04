@@ -239,6 +239,7 @@ export function initTrialPortal({
     if (!selected) {
       return `
         <main class="container trial-admin-page">
+          <button type="button" class="back-btn" data-action="trial-dashboard-back">${icon('back', 17)} Back to Dashboard</button>
           <div class="page-heading">
             <h2>Trial Applications</h2>
             <p class="muted">Review enquiries, contact parents and manage trial follow-ups.</p>
@@ -439,6 +440,9 @@ Gaulois Aerion Academy`
     } else if (action === 'trial-back-list') {
       selectedApplicationId = null
       await rerender()
+    } else if (action === 'trial-dashboard-back') {
+      selectedApplicationId = null
+      await navigate('home')
     } else if (action === 'trial-copy-email' || action === 'trial-copy-whatsapp') {
       await copyMessage(target.dataset.id, action === 'trial-copy-email' ? 'email' : 'whatsapp')
     } else if (action === 'trial-copy-post-email' || action === 'trial-copy-post-whatsapp') {
