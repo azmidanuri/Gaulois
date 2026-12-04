@@ -5,6 +5,7 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
   let teamFilter = 'all'
   let selectedDate = null
   let editingId = null
+  let calendarTableReady = true
 
   const pad = n => String(n).padStart(2, '0')
   const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
@@ -32,11 +33,14 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
       supabase.from('tournaments').select('*').order('start_date'),
       supabase.from('calendar_events').select('*').order('event_date')
     ])
-    results.forEach(r => { if (r.error) throw r.error })
+    results.forEach((r, index) => {
+      if (r.error && !(index === 3 && r.error.code === '42P01')) throw r.error
+    })
+    calendarTableReady = !results[3].error
     let activities = results[0].data || []
     let fixtures = results[1].data || []
     let tournaments = results[2].data || []
-    const custom = results[3].data || []
+    const custom = results[3].error ? [] : (results[3].data || [])
     if (profile()?.role === 'parent') {
       activities = activities.filter(x => x.is_published === true)
       fixtures = fixtures.filter(x => x.is_published === true)
@@ -90,6 +94,7 @@ export function initCalendarPortal({ supabase, root, getUser, getProfile, getTea
 
   function form() {
     if (!staff()) return ''
+    if (!calendarTableReady) return '<div class="calendar-db-notice"><strong>Calendar event setup required</strong><span>Apply the academy calendar SQL migration in Supabase to enable creating, editing and deleting academy events. Existing training, fixture and tournament dates remain visible.</span></div>'
     const current = editingId ? events.find(x => x.id === editingId) : null
     const teams = (getTeams() || []).filter(x => x.is_active !== false)
     const opts = '<option value="">All academy teams</option>' + teams.map(t => '<option value="' + esc(t.name) + '" ' + (current?.ageGroup === t.name ? 'selected' : '') + '>' + esc(t.name) + '</option>').join('')
