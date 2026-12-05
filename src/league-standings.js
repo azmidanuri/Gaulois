@@ -9,9 +9,6 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   let selectedAgeGroup = 'U8';
   const ageGroups = ['U8', 'U9', 'U10', 'U11', 'U12', 'U15'];
   let loadingError = '';
-  // Preview-only deletion simulation. This never writes to Supabase.
-  const previewDeletedCompetitionIds = new Set();
-  let deleteConfirmationId = '';
 
   const activeCompetition = () => competitions.find(c => String(c.id) === String(selectedId));
   const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -81,7 +78,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         .order('age_group').order('division').order('season', { ascending: false })
     ]);
     if (competitionResult.error) throw competitionResult.error;
-    competitions = (competitionResult.data || []).filter(c => !previewDeletedCompetitionIds.has(String(c.id)));
+    competitions = competitionResult.data || [];
     const ageCompetitions = competitions.filter(c => String(c.age_group).toUpperCase() === selectedAgeGroup);
     if (!selectedId || !ageCompetitions.some(c => String(c.id) === String(selectedId))) {
       selectedId = ageCompetitions[0] ? String(ageCompetitions[0].id) : '';
@@ -244,24 +241,6 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     }).join('') + '</section>';
   }
 
-  function deleteConfirmationModal() {
-    if (!deleteConfirmationId || !canManage()) return '';
-    const target = competitions.find(c => String(c.id) === String(deleteConfirmationId));
-    if (!target) return '';
-    const name = target.age_group + ' ' + target.division + ' · ' + target.season;
-    return '<div class="ls-modal-backdrop" data-ls-modal-backdrop>' +
-      '<section class="ls-delete-modal" role="dialog" aria-modal="true" aria-labelledby="ls-delete-title">' +
-      '<div class="ls-delete-modal-icon" aria-hidden="true">!</div>' +
-      '<h3 id="ls-delete-title">Delete competition?</h3>' +
-      '<p class="ls-delete-target">' + esc(name) + '</p>' +
-      '<p class="ls-delete-description">This preview will hide this competition and its associated standings and fixtures from the current view.</p>' +
-      '<p class="ls-preview-notice">PREVIEW ONLY — no Supabase records will be deleted. The competition will return after the page is reloaded.</p>' +
-      '<div class="ls-delete-modal-actions">' +
-      '<button type="button" class="ls-delete-cancel" data-ls-delete-cancel>Cancel</button>' +
-      '<button type="button" class="ls-delete-confirm" data-ls-delete-confirm>Confirm delete</button>' +
-      '</div></section></div>';
-  }
-
   function renderContent() {
     const c = activeCompetition();
     return '<main class="container ls-page">' +
@@ -273,9 +252,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<select id="ls-competition">' + competitionOptions() + '</select></section>' : '') +
       (c ? '<section class="ls-competition-title"><div><span class="ls-kicker">' + esc(c.season) + ' SEASON</span>' +
         '<h3>' + esc(c.age_group + ' ' + c.division) + '</h3><p>League table</p></div>' +
-        '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span>' +
-        (canManage() ? '<button type="button" class="ls-delete-competition" data-ls-delete="' + esc(c.id) + '" aria-label="Delete ' + esc(c.age_group + ' ' + c.division) + '"><span aria-hidden="true">🗑</span> Delete</button>' : '') +
-        '</div></section>' +
+        '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span></div></section>' +
         '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Sorted by points, then head-to-head results, then overall goal difference</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
         '<div class="ls-footnote">Gaulois Aerion teams are highlighted. For teams level on points, recorded head-to-head results are applied before overall goal difference. Last updated: ' +
@@ -283,7 +260,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
         '<div class="ls-empty"><strong>No competition configured for ' + selectedAgeGroup + '</strong><span>Administrators can create a competition from scratch. No teams or standings have been invented.</span></div>') +
-      staffPanel() + deleteConfirmationModal() + '</main>';
+      staffPanel() + '</main>';
   }
 
   async function render() {
@@ -377,37 +354,6 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   document.addEventListener('click', async event => {
-    const deleteButton = event.target?.closest('[data-ls-delete]');
-    if (deleteButton && canManage()) {
-      deleteConfirmationId = String(deleteButton.dataset.lsDelete || '');
-      await rootRefresh();
-      return;
-    }
-
-    if (event.target?.closest('[data-ls-delete-cancel]') ||
-        event.target?.matches('[data-ls-modal-backdrop]')) {
-      deleteConfirmationId = '';
-      await rootRefresh();
-      return;
-    }
-
-    if (event.target?.closest('[data-ls-delete-confirm]') && canManage()) {
-      const targetId = String(deleteConfirmationId || '');
-      const target = competitions.find(c => String(c.id) === targetId);
-      if (!target) {
-        deleteConfirmationId = '';
-        return rootRefresh();
-      }
-      previewDeletedCompetitionIds.add(targetId);
-      if (String(selectedId) === targetId) selectedId = '';
-      deleteConfirmationId = '';
-      standings = [];
-      matches = [];
-      showMessage('Preview only: competition hidden for this session. No database records were deleted.');
-      await rootRefresh();
-      return;
-    }
-
     const ageButton = event.target?.closest('[data-ls-age-group]');
     if (!ageButton) return;
     selectedAgeGroup = ageButton.dataset.lsAgeGroup;
