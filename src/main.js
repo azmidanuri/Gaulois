@@ -670,6 +670,7 @@ function homePage() {
   const quickLinks = isAdmin()
     ? [
         ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
+        ['Attendance', 'calendar', 'attendance', 'Manage training and match availability'],
         ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'], 
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
