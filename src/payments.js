@@ -272,9 +272,7 @@ export function initPaymentPortal({
   async function render() {
     const role = getProfile()?.role
     if (role === 'coach') {
-      await supabase.auth.signOut()
-      showMessage('Payment information is not available to Coach accounts.')
-      return
+      throw new Error('Payment information is not available to Coach accounts.')
     }
     if (role === 'admin') return renderAdmin()
     if (role === 'parent') return renderParent()
