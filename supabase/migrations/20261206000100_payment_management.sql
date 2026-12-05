@@ -93,14 +93,29 @@ create unique index payment_one_pending_submission_per_invoice
 alter table public.payment_invoices enable row level security;
 alter table public.payment_submissions enable row level security;
 
-create policy "Payment invoices admin access"
-on public.payment_invoices for all to authenticated
+create policy "Admins view all payment invoices"
+on public.payment_invoices for select to authenticated
+using (public.ga_payment_is_admin());
+
+create policy "Admins create payment invoices"
+on public.payment_invoices for insert to authenticated
+with check (public.ga_payment_is_admin() and created_by = auth.uid());
+
+create policy "Admins update payment invoices"
+on public.payment_invoices for update to authenticated
 using (public.ga_payment_is_admin())
 with check (public.ga_payment_is_admin());
+
+create policy "Admins delete payment invoices"
+on public.payment_invoices for delete to authenticated
+using (public.ga_payment_is_admin());
 
 create policy "Parents view linked player invoices"
 on public.payment_invoices for select to authenticated
 using (public.ga_payment_parent_has_player_access(player_id));
+
+grant select, insert, update, delete on public.payment_invoices to authenticated;
+grant select on public.payment_submissions to authenticated;
 
 create policy "Admins view all payment submissions"
 on public.payment_submissions for select to authenticated
