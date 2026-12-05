@@ -672,32 +672,44 @@ function homePage() {
         ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
         ['Attendance', 'calendar', 'attendance', 'Manage training and match availability'],
         ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
-        ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'], 
+        ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'],
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
+        ['Player Profiles', 'users', 'profile', 'Browse player profiles'],
+        ['Squad Management', 'users', 'squad-management', 'Manage squad records'],
+        ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
+        ['Fixtures & Results', 'trophy', 'fixtures', 'Manage upcoming matches and results'],
+        ['Videos', 'video', 'videos', 'View and share team footage'],
+        ['Parent Management', 'users', 'parent-management', 'Link parent accounts to players'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
         ['Staff Accounts', 'user', 'staff-accounts', 'Manage academy staff access'],
         ['League Centre', 'trophy', 'league-standings', 'Competitions, tables and results'],
-        ['Announcements', 'megaphone', 'announcements', 'Publish academy updates']
+        ['Announcements', 'megaphone', 'announcements', 'Publish academy updates'],
+        ['Payments', 'credit-card', 'payment', 'View payment information']
       ]
     : isCoach
       ? [
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
           ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'],
-          ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'], 
+          ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
           ['Trial Applications', 'clock', 'trial-applications', 'View applications across all age groups'],
           ['Fixtures & Results', 'trophy', 'fixtures', 'Prepare for upcoming matches'],
           ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
           ['Player Profiles', 'users', 'profile', 'Browse your assigned teams'],
+          ['Player Management', 'users', 'player-management', 'Manage players in assigned teams'],
+          ['Squad Management', 'users', 'squad-management', 'Manage squad records for assigned teams'],
+          ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
+          ['League Centre', 'trophy', 'league-standings', 'View competitions, tables and results'],
           ['Videos', 'video', 'videos', 'View and share team footage']
         ]
       : [
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
-          ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'], 
+          ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'],
           ['Fixtures & Results', 'trophy', 'fixtures', 'See upcoming matches and results'],
           ['Tournaments', 'calendar', 'tournaments', 'Confirm player availability'],
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
           ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
-          ['Videos', 'video', 'videos', 'Watch team footage']
+          ['Videos', 'video', 'videos', 'Watch team footage'],
+          ['Payments', 'credit-card', 'payment', 'View payment information for your linked players']
         ]
   const metricCards = isAdmin()
     ? [
