@@ -3,6 +3,7 @@ const STATUS_OPTIONS = [
   ['new', 'New application'],
   ['contacted', 'Parent contacted'],
   ['confirmed', 'Trial confirmed'],
+  ['successful', 'Successful'],
   ['cancelled', 'Cancelled'],
   ['unsuccessful', 'Unsuccessful']
 ]
@@ -190,7 +191,7 @@ export function initTrialPortal({
   }
 
   function statusClass(status) {
-    if (status === 'confirmed') return 'success'
+    if (status === 'confirmed' || status === 'successful') return 'success'
     if (status === 'contacted') return 'info'
     if (status === 'cancelled' || status === 'unsuccessful') return 'danger'
     return 'warning'
@@ -220,7 +221,9 @@ export function initTrialPortal({
       // Once a trialist has attended, they should move out of the
       // Confirmed summary count and be represented under Attended instead.
       confirmed: applications.filter(item => item.status === 'confirmed' && item.attendance !== 'attended').length,
-      attended: applications.filter(item => item.attendance === 'attended').length
+      // Successful trialists remain in the records but no longer count as merely attended.
+      attended: applications.filter(item => item.attendance === 'attended' && item.status !== 'successful').length,
+      successful: applications.filter(item => item.status === 'successful').length
     }
 
     const list = applications.length
@@ -239,6 +242,7 @@ export function initTrialPortal({
     if (!selected) {
       return `
         <main class="container trial-admin-page">
+          <button type="button" class="back-btn" data-action="trial-dashboard-back">${icon('back', 17)} Back to Dashboard</button>
           <div class="page-heading">
             <h2>Trial Applications</h2>
             <p class="muted">Review enquiries, contact parents and manage trial follow-ups.</p>
@@ -248,6 +252,7 @@ export function initTrialPortal({
             <div><strong>${counts.contacted}</strong><span>Contacted</span></div>
             <div><strong>${counts.confirmed}</strong><span>Confirmed</span></div>
             <div><strong>${counts.attended}</strong><span>Attended</span></div>
+            <div><strong>${counts.successful}</strong><span>Successful</span></div>
           </section>
           <div class="section-heading"><h3>All applications</h3><span class="muted">${applications.length} total</span></div>
           <section class="trial-application-list">${list}</section>
@@ -304,6 +309,7 @@ Gaulois Aerion Academy`
           <label for="trial-coach-feedback">Coach feedback</label>
           <textarea id="trial-coach-feedback" name="coach_feedback" rows="3" maxlength="2000" placeholder="Record coach observations after the trial">${esc(selected.coach_feedback || '')}</textarea>
           <button type="button" class="primary-btn" data-action="trial-save">Save Application Update</button>
+          <p id="trial-save-feedback" class="trial-save-feedback" role="status" aria-live="polite"></p>
         </form>
         <section class="trial-detail-card trial-message-card">
           <h3>Parent follow-up messages</h3>
@@ -336,28 +342,41 @@ Gaulois Aerion Academy`
       .from('trial_applications')
       .update(update)
       .eq('id', id)
-      .select('id, coach_feedback, updated_at')
-      .maybeSingle()
+      .select('id, status, attendance, staff_notes, coach_feedback, updated_at')
+      .single()
 
     if (error) {
-      console.error('Trial application update failed:', error)
-      throw new Error(error.message || 'The trial application could not be updated.')
+      console.error('Trial application update failed:', {
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        code: error.code
+      })
+      const detail = [error.message, error.details, error.hint].filter(Boolean).join(' ')
+      throw new Error(detail || 'The trial application could not be updated.')
     }
 
-    // Supabase can return no error when RLS filters an UPDATE to zero rows.
-    // Require a returned row before telling staff that the feedback was saved.
-    if (!data) {
-      throw new Error('Nothing was saved. Your account may not have permission to update this application, or the application no longer exists. Please refresh and try again.')
+    // Require a returned row: Supabase may silently update zero rows when
+    // row-level security filters the application out of the UPDATE.
+    if (!data?.id) {
+      throw new Error('Nothing was saved. The database did not return the updated trial application. Please check staff permissions and refresh the page.')
     }
 
-    const savedFeedback = String(data.coach_feedback || '')
-    const enteredFeedback = String(update.coach_feedback || '')
-    if (savedFeedback !== enteredFeedback) {
-      throw new Error('The application update did not save the coach feedback. Please try again.')
+    const fieldsToVerify = ['status', 'attendance', 'staff_notes', 'coach_feedback']
+    const mismatch = fieldsToVerify.find(field =>
+      String(data[field] ?? '') !== String(update[field] ?? '')
+    )
+    if (mismatch) {
+      throw new Error(`The update was not confirmed for ${mismatch.replace('_', ' ')}. Please try again.`)
     }
 
-    showMessage('Trial application and coach feedback updated successfully.')
-    await rerender()
+    // Refresh this detail view directly so the selected application remains open.
+    root.innerHTML = await renderAdminPage()
+    const feedback = root.querySelector('#trial-save-feedback')
+    if (feedback) {
+      feedback.textContent = 'Saved successfully. The application status and feedback have been updated.'
+      feedback.dataset.state = 'success'
+    }
   }
 
   async function copyMessage(id, type) {
@@ -422,23 +441,33 @@ Gaulois Aerion Academy`
     } else if (action === 'trial-save') {
       event.preventDefault()
       const form = root.querySelector('#trial-review-form')
-      const button = target
-      if (!form || button.disabled) return
-      const originalText = button.textContent
-      button.disabled = true
-      button.textContent = 'Saving…'
+      if (!form || target.disabled) return
+      const originalText = target.textContent
+      target.disabled = true
+      target.textContent = 'Saving…'
       try {
         await saveApplication(form)
       } catch (error) {
         console.error('Trial application update failed:', error)
-        showMessage(error.message || 'The trial application could not be updated.')
+        const feedback = root.querySelector('#trial-save-feedback')
+        if (feedback) {
+          feedback.textContent = error.message || 'The trial application could not be updated.'
+          feedback.dataset.state = 'error'
+        }
       } finally {
-        button.disabled = false
-        button.textContent = originalText
+        // The detail view may have been replaced after a successful save.
+        const currentButton = root.querySelector('[data-action="trial-save"]')
+        if (currentButton) {
+          currentButton.disabled = false
+          currentButton.textContent = originalText
+        }
       }
     } else if (action === 'trial-back-list') {
       selectedApplicationId = null
       await rerender()
+    } else if (action === 'trial-dashboard-back') {
+      selectedApplicationId = null
+      await navigate('home')
     } else if (action === 'trial-copy-email' || action === 'trial-copy-whatsapp') {
       await copyMessage(target.dataset.id, action === 'trial-copy-email' ? 'email' : 'whatsapp')
     } else if (action === 'trial-copy-post-email' || action === 'trial-copy-post-whatsapp') {
@@ -515,11 +544,28 @@ Gaulois Aerion Academy`
       root.innerHTML = confirmationPage(payload)
     } else if (event.target.id === 'trial-review-form') {
       event.preventDefault()
+      const form = event.target
+      const submit = form.querySelector('button[type="submit"]')
+      if (submit?.disabled) return
+      const originalText = submit?.textContent || 'Save Application Update'
+      if (submit) {
+        submit.disabled = true
+        submit.textContent = 'Saving…'
+      }
       try {
-        await saveApplication(event.target)
+        await saveApplication(form)
       } catch (error) {
         console.error('Trial application update failed:', error)
-        showMessage(error.message || 'The trial application could not be updated.')
+        const feedback = root.querySelector('#trial-save-feedback')
+        if (feedback) {
+          feedback.textContent = error.message || 'The trial application could not be updated.'
+          feedback.dataset.state = 'error'
+        }
+      } finally {
+        if (submit) {
+          submit.disabled = false
+          submit.textContent = originalText
+        }
       }
     }
   })

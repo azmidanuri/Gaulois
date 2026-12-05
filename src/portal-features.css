@@ -1005,3 +1005,42 @@ textarea:focus {
   .fixture-pagination button { padding: 7px 8px; }
   .fixture-pagination span { font-size: 10px; }
 }
+
+
+/* Role dashboards and compact mobile navigation */
+.ga-dashboard{padding-bottom:105px}
+.ga-dashboard-welcome{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:22px 0 18px;padding:22px 24px;border-radius:18px;background:linear-gradient(120deg,#102b4d,#1e5487);color:#fff;box-shadow:0 10px 26px rgba(17,48,82,.14)}
+.ga-dashboard-welcome h1{margin:6px 0 5px;font-size:clamp(23px,4vw,30px);line-height:1.15}
+.ga-dashboard-welcome p{margin:0;color:rgba(255,255,255,.82);font-size:13px}
+.ga-dashboard-eyebrow{color:#72a9e1;font-size:9px;font-weight:900;letter-spacing:1.45px}
+.ga-dashboard-mark{width:54px;height:54px;flex:0 0 54px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.25);border-radius:16px;background:rgba(255,255,255,.1);color:#fff}
+.ga-dashboard-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.ga-metric-card{min-width:0;padding:15px 16px;border:1px solid #e3eaf2;border-radius:13px;background:#fff;text-align:left;cursor:pointer;box-shadow:0 3px 12px rgba(22,45,74,.035)}
+.ga-metric-card>span{display:block;color:#6d7d91;font-size:11px;font-weight:700}
+.ga-metric-card strong{display:block;margin:5px 0;color:#173b62;font-size:25px;line-height:1.1}
+.ga-metric-card small{display:block;color:#8a96a5;font-size:10px;line-height:1.35}
+.ga-dashboard-section{margin:24px 0}
+.ga-dashboard-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+.ga-dashboard-section-heading h2{margin:3px 0 0;color:#183554;font-size:19px}
+.ga-dashboard-section-heading>span{color:#8491a2;font-size:11px}
+.ga-dashboard-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ga-shortcut-card,.ga-dashboard-team-card{display:flex;align-items:center;gap:11px;min-width:0;padding:14px;border:1px solid #e5ebf2;border-radius:13px;background:#fff;color:#193957;text-align:left;cursor:pointer;box-shadow:0 3px 12px rgba(22,45,74,.035);transition:border-color .15s,transform .15s}
+.ga-shortcut-card:hover,.ga-dashboard-team-card:hover{border-color:#9db9d8;transform:translateY(-1px)}
+.ga-shortcut-icon,.ga-team-card-icon{width:39px;height:39px;flex:0 0 39px;display:grid;place-items:center;border-radius:11px;background:#eaf2fb;color:#245d91}
+.ga-shortcut-copy,.ga-team-card-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.ga-shortcut-copy strong,.ga-team-card-copy strong{color:#1a3858;font-size:12px}
+.ga-shortcut-copy small,.ga-team-card-copy small{color:#7b899b;font-size:10px;line-height:1.35}
+.ga-shortcut-arrow{flex:0 0 auto;color:#8da0b5}
+.ga-dashboard-team-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ga-dashboard-team-card{padding:12px}
+.ga-team-card-icon{width:36px;height:36px;flex-basis:36px}
+.ga-dashboard-note{display:flex;align-items:flex-start;gap:10px;margin:0 0 20px;padding:12px 14px;border:1px solid #dbe8f6;border-radius:12px;background:#f4f8fd;color:#36516f}
+.ga-dashboard-note p{margin:0;font-size:11px;line-height:1.55}
+.ga-note-icon{color:#2c6ca8}
+.ga-bottom-nav{position:fixed;z-index:9000;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));border-top:1px solid #dce5ef;background:rgba(255,255,255,.97);box-shadow:0 -5px 22px rgba(20,45,72,.08);backdrop-filter:blur(14px)}
+.ga-bottom-nav-item{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;min-height:48px;padding:4px 2px;border:0;border-radius:9px;background:transparent;color:#718198;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.ga-bottom-nav-icon{display:grid;place-items:center}
+.ga-bottom-nav-item.active{background:#edf4fc;color:#1e5a91}
+.ga-bottom-nav-item:focus-visible,.ga-shortcut-card:focus-visible,.ga-dashboard-team-card:focus-visible,.ga-metric-card:focus-visible{outline:2px solid #4b8dcc;outline-offset:2px}
+@media(min-width:850px){.ga-dashboard{max-width:1120px}.ga-dashboard-shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}.ga-dashboard-team-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ga-bottom-nav{right:auto;left:50%;bottom:16px;width:min(620px,calc(100% - 32px));transform:translateX(-50%);border:1px solid #dce5ef;border-radius:16px;padding:7px 10px;box-shadow:0 8px 28px rgba(20,45,72,.14)}}
+@media(max-width:600px){.ga-dashboard{padding-bottom:105px}.ga-dashboard-welcome{margin:14px 0;padding:18px;border-radius:15px}.ga-dashboard-mark{width:44px;height:44px;flex-basis:44px}.ga-dashboard-metrics{gap:7px}.ga-metric-card{padding:12px 10px}.ga-metric-card strong{font-size:22px}.ga-metric-card small{font-size:9px}.ga-dashboard-shortcuts{grid-template-columns:1fr;gap:8px}.ga-shortcut-card{padding:12px}.ga-dashboard-team-grid{grid-template-columns:1fr 1fr;gap:8px}.ga-dashboard-team-card{padding:10px 9px}.ga-team-card-copy strong{font-size:11px}.ga-team-card-copy small{font-size:9px}}
