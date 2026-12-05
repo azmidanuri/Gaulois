@@ -1,0 +1,426 @@
+import './payments.css'
+
+const INVOICE_BUCKET = 'ga-payment-invoices'
+const PROOF_BUCKET = 'ga-payment-proofs'
+const MAX_INVOICE_BYTES = 10 * 1024 * 1024
+const MAX_PROOF_BYTES = 5 * 1024 * 1024
+
+export function initPaymentPortal({
+  supabase,
+  root,
+  getUser,
+  getProfile,
+  getPlayers,
+  header,
+  backButton,
+  esc,
+  showMessage
+}) {
+  const money = value => new Intl.NumberFormat('en-SG', {
+    style: 'currency',
+    currency: 'SGD'
+  }).format(Number(value || 0))
+
+  const dateLabel = value => {
+    if (!value) return 'Not set'
+    const date = new Date(value + 'T00:00:00')
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
+  }
+
+  const statusLabel = status => ({
+    unpaid: 'Unpaid',
+    submitted: 'Submitted',
+    paid: 'Paid',
+    pending: 'Awaiting review',
+    confirmed: 'Confirmed',
+    rejected: 'Rejected'
+  }[status] || status)
+
+  const statusClass = status => ({
+    unpaid: 'unpaid',
+    submitted: 'submitted',
+    paid: 'paid',
+    pending: 'submitted',
+    confirmed: 'paid',
+    rejected: 'rejected'
+  }[status] || 'unpaid')
+
+  async function signedUrl(bucket, path) {
+    if (!path) return null
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 90)
+    if (error) {
+      console.error('Payment file link could not be created:', error.message)
+      return null
+    }
+    return data?.signedUrl || null
+  }
+
+  function playerName(invoice, playerMap) {
+    const player = playerMap.get(invoice.player_id)
+    return player ? player.name + ' · ' + player.age_group : 'Player'
+  }
+
+  async function renderAdmin() {
+    const players = getPlayers() || []
+    const playerMap = new Map(players.map(player => [player.id, player]))
+
+    const [{ data: invoices, error: invoiceError }, { data: submissions, error: submissionError }] = await Promise.all([
+      supabase.from('payment_invoices').select('*').order('created_at', { ascending: false }),
+      supabase.from('payment_submissions').select('*').order('created_at', { ascending: false }).limit(60)
+    ])
+
+    if (invoiceError) throw invoiceError
+    if (submissionError) throw submissionError
+
+    const invoiceMap = new Map((invoices || []).map(invoice => [invoice.id, invoice]))
+    const pending = (submissions || []).filter(item => item.status === 'pending')
+    const history = (submissions || []).filter(item => item.status !== 'pending')
+
+    const invoiceCards = await Promise.all((invoices || []).map(async invoice => {
+      const url = await signedUrl(INVOICE_BUCKET, invoice.file_path)
+      const player = playerMap.get(invoice.player_id)
+      const submissionsForInvoice = (submissions || []).filter(item => item.invoice_id === invoice.id)
+      const latest = submissionsForInvoice[0]
+      return `
+        <article class="payment-card">
+          <div class="payment-card-top">
+            <div>
+              <strong>${esc(invoice.title)}</strong>
+              <small>${esc(player ? player.name + ' · ' + player.age_group : 'Player unavailable')}</small>
+            </div>
+            <span class="payment-status ${statusClass(invoice.payment_status)}">${statusLabel(invoice.payment_status)}</span>
+          </div>
+          <div class="payment-meta">
+            <strong>${money(invoice.amount)}</strong>
+            <span>Due: ${dateLabel(invoice.due_date)}</span>
+          </div>
+          ${invoice.description ? `<p class="payment-description">${esc(invoice.description)}</p>` : ''}
+          <div class="payment-card-actions">
+            ${url ? `<a class="secondary-btn" href="${esc(url)}" target="_blank" rel="noopener">View PDF invoice</a>` : '<span class="muted">Invoice PDF not uploaded</span>'}
+            <span class="payment-history-count">${submissionsForInvoice.length} proof submission(s)</span>
+          </div>
+          ${latest?.status === 'rejected' ? `<p class="payment-rejection-note"><strong>Last rejection:</strong> ${esc(latest.rejection_reason || '')}</p>` : ''}
+        </article>
+      `
+    }))
+
+    const pendingCards = await Promise.all(pending.map(async submission => {
+      const invoice = invoiceMap.get(submission.invoice_id)
+      const player = invoice ? playerMap.get(invoice.player_id) : null
+      const proofUrl = await signedUrl(PROOF_BUCKET, submission.file_path)
+      return `
+        <article class="payment-card payment-review-card" data-submission-card="${submission.id}">
+          <div class="payment-card-top">
+            <div>
+              <strong>${esc(invoice?.title || 'Invoice')}</strong>
+              <small>${esc(player ? player.name + ' · ' + player.age_group : 'Player')} · ${money(invoice?.amount)}</small>
+            </div>
+            <span class="payment-status submitted">Awaiting review</span>
+          </div>
+          <p class="payment-description">Submitted ${dateLabel(submission.created_at?.slice(0, 10))}</p>
+          ${proofUrl ? `<a class="payment-proof-preview" href="${esc(proofUrl)}" target="_blank" rel="noopener"><img src="${esc(proofUrl)}" alt="Payment proof screenshot"><span>Open full screenshot</span></a>` : '<p class="muted">Screenshot could not be loaded.</p>'}
+          <label for="payment-reason-${submission.id}">Rejection reason (required if rejecting)</label>
+          <textarea id="payment-reason-${submission.id}" rows="2" maxlength="500" placeholder="Explain what needs to be corrected"></textarea>
+          <div class="payment-review-actions">
+            <button class="primary-btn" type="button" data-payment-action="confirm" data-submission-id="${submission.id}">Confirm payment</button>
+            <button class="danger-btn" type="button" data-payment-action="reject" data-submission-id="${submission.id}">Reject proof</button>
+          </div>
+        </article>
+      `
+    }))
+
+    const historyCards = history.slice(0, 12).map(item => {
+      const invoice = invoiceMap.get(item.invoice_id)
+      const player = invoice ? playerMap.get(invoice.player_id) : null
+      return `
+        <div class="payment-history-row">
+          <div><strong>${esc(invoice?.title || 'Invoice')}</strong><small>${esc(player?.name || 'Player')} · ${dateLabel(item.created_at?.slice(0, 10))}</small></div>
+          <span class="payment-status ${statusClass(item.status)}">${statusLabel(item.status)}</span>
+          ${item.status === 'rejected' ? `<small class="payment-rejection-note">${esc(item.rejection_reason || '')}</small>` : ''}
+        </div>
+      `
+    }).join('')
+
+    root.innerHTML = `
+      ${header()}
+      <main class="container payment-page">
+        ${backButton()}
+        <div class="page-heading">
+          <h2>Payment Management</h2>
+          <p class="muted">Issue invoices, review payment screenshots and record confirmations.</p>
+        </div>
+
+        <section class="management-panel payment-create-panel">
+          <h3>Create player invoice</h3>
+          <form id="payment-create-invoice-form" class="payment-form">
+            <label for="payment-player">Player</label>
+            <select id="payment-player" name="player_id" required>
+              <option value="">Select player</option>
+              ${players.map(player => `<option value="${esc(player.id)}">${esc(player.name)} · ${esc(player.age_group)}</option>`).join('')}
+            </select>
+
+            <label for="payment-title">Invoice title</label>
+            <input id="payment-title" name="title" maxlength="150" required placeholder="e.g. Academy fees - Term 1">
+
+            <label for="payment-description">Description (optional)</label>
+            <textarea id="payment-description" name="description" rows="2" maxlength="1000" placeholder="Add payment details or instructions"></textarea>
+
+            <div class="payment-form-grid">
+              <div><label for="payment-amount">Amount (SGD)</label><input id="payment-amount" name="amount" type="number" min="0.01" step="0.01" required></div>
+              <div><label for="payment-invoice-number">Invoice number (optional)</label><input id="payment-invoice-number" name="invoice_number" maxlength="80"></div>
+              <div><label for="payment-invoice-date">Invoice date</label><input id="payment-invoice-date" name="invoice_date" type="date" required value="${new Date().toISOString().slice(0, 10)}"></div>
+              <div><label for="payment-due-date">Due date</label><input id="payment-due-date" name="due_date" type="date"></div>
+            </div>
+
+            <label for="payment-invoice-file">Invoice PDF (maximum 10 MB)</label>
+            <input id="payment-invoice-file" name="invoice_file" type="file" accept="application/pdf,.pdf" required>
+            <button class="primary-btn" type="submit">Create invoice and upload PDF</button>
+          </form>
+        </section>
+
+        <section class="payment-section">
+          <div class="payment-section-heading"><h3>Payment proofs to review</h3><span>${pending.length} awaiting review</span></div>
+          ${pendingCards.length ? pendingCards.join('') : '<div class="empty-state">No payment proofs are waiting for review.</div>'}
+        </section>
+
+        <section class="payment-section">
+          <div class="payment-section-heading"><h3>Invoices</h3><span>${(invoices || []).length} total</span></div>
+          ${invoiceCards.length ? invoiceCards.join('') : '<div class="empty-state">No invoices have been created yet.</div>'}
+        </section>
+
+        <section class="payment-section">
+          <div class="payment-section-heading"><h3>Recent review history</h3></div>
+          ${historyCards || '<div class="empty-state">No payment reviews yet.</div>'}
+        </section>
+      </main>
+    `
+  }
+
+  async function renderParent() {
+    const [{ data: invoices, error: invoiceError }, { data: submissions, error: submissionError }] = await Promise.all([
+      supabase.from('payment_invoices').select('*').order('created_at', { ascending: false }),
+      supabase.from('payment_submissions').select('*').order('created_at', { ascending: false })
+    ])
+    if (invoiceError) throw invoiceError
+    if (submissionError) throw submissionError
+
+    const players = getPlayers() || []
+    const playerMap = new Map(players.map(player => [player.id, player]))
+    const submissionsByInvoice = new Map()
+    for (const submission of submissions || []) {
+      if (!submissionsByInvoice.has(submission.invoice_id)) submissionsByInvoice.set(submission.invoice_id, [])
+      submissionsByInvoice.get(submission.invoice_id).push(submission)
+    }
+
+    const cards = await Promise.all((invoices || []).map(async invoice => {
+      const url = await signedUrl(INVOICE_BUCKET, invoice.file_path)
+      const player = playerMap.get(invoice.player_id)
+      const history = submissionsByInvoice.get(invoice.id) || []
+      const latest = history[0]
+      const canSubmit = invoice.payment_status === 'unpaid' && Boolean(invoice.file_path)
+      return `
+        <article class="payment-card">
+          <div class="payment-card-top">
+            <div><strong>${esc(invoice.title)}</strong><small>${esc(player ? player.name + ' · ' + player.age_group : 'Player')}</small></div>
+            <span class="payment-status ${statusClass(invoice.payment_status)}">${statusLabel(invoice.payment_status)}</span>
+          </div>
+          <div class="payment-meta"><strong>${money(invoice.amount)}</strong><span>Invoice date: ${dateLabel(invoice.invoice_date)}</span><span>Due: ${dateLabel(invoice.due_date)}</span></div>
+          ${invoice.description ? `<p class="payment-description">${esc(invoice.description)}</p>` : ''}
+          ${url ? `<a class="secondary-btn payment-view-invoice" href="${esc(url)}" target="_blank" rel="noopener">View PDF invoice</a>` : '<p class="muted">Invoice PDF is not available yet.</p>'}
+          ${latest?.status === 'rejected' ? `<div class="payment-rejection-note"><strong>Payment proof rejected:</strong> ${esc(latest.rejection_reason || 'Please contact the academy.')}</div>` : ''}
+          ${invoice.payment_status === 'submitted' ? '<p class="payment-waiting-note">Your screenshot has been submitted. The academy will review it shortly.</p>' : ''}
+          ${canSubmit ? `
+            <form class="payment-proof-form" data-invoice-id="${invoice.id}">
+              <label for="proof-${invoice.id}">${latest?.status === 'rejected' ? 'Upload a corrected payment screenshot' : 'Upload payment screenshot'}</label>
+              <input id="proof-${invoice.id}" name="proof_file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required>
+              <small>JPG or PNG only · Maximum 5 MB</small>
+              <button class="primary-btn" type="submit">${latest?.status === 'rejected' ? 'Resubmit payment proof' : 'Submit payment proof'}</button>
+            </form>
+          ` : ''}
+          ${history.length ? `
+            <details class="payment-submission-history">
+              <summary>Payment submission history (${history.length})</summary>
+              ${history.map(item => `
+                <div class="payment-history-row">
+                  <div><strong>${statusLabel(item.status)}</strong><small>${dateLabel(item.created_at?.slice(0, 10))}</small></div>
+                  <span class="payment-status ${statusClass(item.status)}">${statusLabel(item.status)}</span>
+                  ${item.rejection_reason ? `<small class="payment-rejection-note">${esc(item.rejection_reason)}</small>` : ''}
+                </div>
+              `).join('')}
+            </details>
+          ` : ''}
+        </article>
+      `
+    }))
+
+    root.innerHTML = `
+      ${header()}
+      <main class="container payment-page">
+        ${backButton()}
+        <div class="page-heading">
+          <h2>Payments</h2>
+          <p class="muted">View academy invoices and submit proof of bank transfer or PayNow payment.</p>
+        </div>
+        <div class="payment-parent-note">Payment is made separately by bank transfer or PayNow. Upload your payment screenshot here so the academy can verify it.</div>
+        ${cards.length ? cards.join('') : '<div class="empty-state">There are no invoices for your linked player accounts yet.</div>'}
+      </main>
+    `
+  }
+
+  async function render() {
+    const role = getProfile()?.role
+    if (role === 'coach') {
+      await supabase.auth.signOut()
+      showMessage('Payment information is not available to Coach accounts.')
+      return
+    }
+    if (role === 'admin') return renderAdmin()
+    if (role === 'parent') return renderParent()
+    throw new Error('Your account does not have access to payment information.')
+  }
+
+  async function createInvoice(form) {
+    if (getProfile()?.role !== 'admin') throw new Error('Only administrators can create invoices.')
+    const data = new FormData(form)
+    const playerId = String(data.get('player_id') || '')
+    const title = String(data.get('title') || '').trim()
+    const amount = Number(data.get('amount'))
+    const invoiceDate = String(data.get('invoice_date') || '')
+    const dueDate = String(data.get('due_date') || '') || null
+    const file = data.get('invoice_file')
+
+    if (!playerId || !title || !Number.isFinite(amount) || amount <= 0 || !invoiceDate) {
+      throw new Error('Please complete the player, title, amount and invoice date.')
+    }
+    if (!(file instanceof File) || file.type !== 'application/pdf' || file.size > MAX_INVOICE_BYTES) {
+      throw new Error('Please select a PDF invoice no larger than 10 MB.')
+    }
+    if (dueDate && dueDate < invoiceDate) throw new Error('The due date cannot be earlier than the invoice date.')
+
+    const { data: invoice, error: insertError } = await supabase
+      .from('payment_invoices')
+      .insert({
+        player_id: playerId,
+        title,
+        description: String(data.get('description') || '').trim() || null,
+        amount,
+        invoice_number: String(data.get('invoice_number') || '').trim() || null,
+        invoice_date: invoiceDate,
+        due_date: dueDate,
+        created_by: getUser().id
+      })
+      .select('id')
+      .single()
+
+    if (insertError) throw insertError
+
+    const path = invoice.id + '/' + crypto.randomUUID() + '.pdf'
+    const { error: uploadError } = await supabase.storage
+      .from(INVOICE_BUCKET)
+      .upload(path, file, { contentType: 'application/pdf', upsert: false })
+
+    if (uploadError) {
+      await supabase.from('payment_invoices').delete().eq('id', invoice.id)
+      throw new Error('Invoice was created but its PDF upload failed: ' + uploadError.message)
+    }
+
+    const { error: pathError } = await supabase
+      .from('payment_invoices')
+      .update({ file_path: path })
+      .eq('id', invoice.id)
+
+    if (pathError) {
+      await supabase.storage.from(INVOICE_BUCKET).remove([path])
+      await supabase.from('payment_invoices').delete().eq('id', invoice.id)
+      throw new Error('The PDF uploaded but could not be linked to the invoice: ' + pathError.message)
+    }
+
+    showMessage('Invoice created and PDF uploaded successfully.')
+    await render()
+  }
+
+  async function submitProof(form) {
+    if (getProfile()?.role !== 'parent') throw new Error('Only parent accounts can submit payment proof.')
+    const invoiceId = form.dataset.invoiceId
+    const file = form.querySelector('input[type="file"]')?.files?.[0]
+    if (!file) throw new Error('Please select a payment screenshot.')
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > MAX_PROOF_BYTES) {
+      throw new Error('Please upload a JPG or PNG image no larger than 5 MB.')
+    }
+
+    const extension = file.type === 'image/png' ? 'png' : 'jpg'
+    const path = invoiceId + '/' + getUser().id + '/' + crypto.randomUUID() + '.' + extension
+    const { error: uploadError } = await supabase.storage
+      .from(PROOF_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false })
+
+    if (uploadError) throw new Error('The screenshot could not be uploaded: ' + uploadError.message)
+
+    const { error: submitError } = await supabase.rpc('ga_submit_payment_proof', {
+      p_invoice_id: invoiceId,
+      p_file_path: path
+    })
+
+    if (submitError) {
+      await supabase.storage.from(PROOF_BUCKET).remove([path])
+      throw new Error(submitError.message)
+    }
+
+    showMessage('Payment screenshot submitted. The academy will review it.')
+    await render()
+  }
+
+  async function reviewSubmission(button) {
+    if (getProfile()?.role !== 'admin') throw new Error('Only administrators can review payments.')
+    const submissionId = button.dataset.submissionId
+    const decision = button.dataset.paymentAction === 'confirm' ? 'confirmed' : 'rejected'
+    const card = button.closest('[data-submission-card]')
+    const reason = card?.querySelector('textarea')?.value.trim() || ''
+
+    if (decision === 'rejected' && !reason) {
+      showMessage('Please enter a reason before rejecting this payment proof.')
+      card?.querySelector('textarea')?.focus()
+      return
+    }
+
+    if (decision === 'confirmed' && !window.confirm('Confirm that this payment has been received?')) return
+
+    const { error } = await supabase.rpc('ga_review_payment_submission', {
+      p_submission_id: submissionId,
+      p_decision: decision,
+      p_rejection_reason: decision === 'rejected' ? reason : null
+    })
+    if (error) throw error
+
+    showMessage(decision === 'confirmed' ? 'Payment confirmed and recorded.' : 'Payment proof rejected. The parent can resubmit.')
+    await render()
+  }
+
+  root.addEventListener('submit', async event => {
+    const form = event.target
+    if (form.id !== 'payment-create-invoice-form' && !form.matches('.payment-proof-form')) return
+    event.preventDefault()
+    try {
+      if (form.id === 'payment-create-invoice-form') await createInvoice(form)
+      else await submitProof(form)
+    } catch (error) {
+      console.error('Payment action failed:', error)
+      showMessage(error.message || 'The payment action could not be completed.')
+    }
+  })
+
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('[data-payment-action]')
+    if (!button) return
+    try {
+      await reviewSubmission(button)
+    } catch (error) {
+      console.error('Payment review failed:', error)
+      showMessage(error.message || 'The payment review could not be completed.')
+    }
+  })
+
+  return { render }
+}
