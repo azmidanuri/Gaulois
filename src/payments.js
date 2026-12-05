@@ -155,10 +155,15 @@ export function initPaymentPortal({
         <section class="management-panel payment-create-panel">
           <h3>Create player invoice</h3>
           <form id="payment-create-invoice-form" class="payment-form">
-            <label for="payment-player">Player</label>
-            <select id="payment-player" name="player_id" required>
-              <option value="">Select player</option>
-              ${players.map(player => `<option value="${esc(player.id)}">${esc(player.name)} · ${esc(player.age_group)}</option>`).join('')}
+            <label for="payment-age-group">Age group</label>
+            <select id="payment-age-group" name="age_group" required>
+              <option value="">Select age group</option>
+              ${[...new Set(players.map(player => player.age_group).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(ageGroup => `<option value="${esc(ageGroup)}">${esc(ageGroup)}</option>`).join('')}
+            </select>
+
+            <label for="payment-player">Player name</label>
+            <select id="payment-player" name="player_id" required disabled>
+              <option value="">Select an age group first</option>
             </select>
 
             <label for="payment-title">Invoice title</label>
@@ -395,6 +400,25 @@ export function initPaymentPortal({
     showMessage(decision === 'confirmed' ? 'Payment confirmed and recorded.' : 'Payment proof rejected. The parent can resubmit.')
     await render()
   }
+
+  root.addEventListener('change', event => {
+    if (event.target?.id !== 'payment-age-group') return
+    const ageGroup = event.target.value
+    const playerSelect = root.querySelector('#payment-player')
+    if (!playerSelect) return
+
+    const matchingPlayers = (getPlayers() || [])
+      .filter(player => player.age_group === ageGroup)
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
+
+    playerSelect.innerHTML = ageGroup
+      ? '<option value="">Select player name</option>' + matchingPlayers.map(player => `<option value="${esc(player.id)}">${esc(player.name)}</option>`).join('')
+      : '<option value="">Select an age group first</option>'
+    playerSelect.disabled = !ageGroup || matchingPlayers.length === 0
+    if (ageGroup && matchingPlayers.length === 0) {
+      playerSelect.innerHTML = '<option value="">No players in this age group</option>'
+    }
+  })
 
   root.addEventListener('submit', async event => {
     const form = event.target
