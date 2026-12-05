@@ -671,6 +671,7 @@ function homePage() {
     ? [
         ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
         ['Attendance', 'calendar', 'attendance', 'Manage training and match availability'],
+        ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
         ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'], 
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
@@ -681,7 +682,8 @@ function homePage() {
     : isCoach
       ? [
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
-          ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'], 
+          ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'],
+          ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'], 
           ['Trial Applications', 'clock', 'trial-applications', 'View applications across all age groups'],
           ['Fixtures & Results', 'trophy', 'fixtures', 'Prepare for upcoming matches'],
           ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
