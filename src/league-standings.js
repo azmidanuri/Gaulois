@@ -252,7 +252,9 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<select id="ls-competition">' + competitionOptions() + '</select></section>' : '') +
       (c ? '<section class="ls-competition-title"><div><span class="ls-kicker">' + esc(c.season) + ' SEASON</span>' +
         '<h3>' + esc(c.age_group + ' ' + c.division) + '</h3><p>League table</p></div>' +
-        '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span></div></section>' +
+        '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span>' +
+        (canManage() ? '<button type="button" class="ls-delete-competition" data-ls-delete-competition>Delete competition</button>' : '') +
+        '</div></section>' +
         '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Sorted by points, then head-to-head results, then overall goal difference</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
         '<div class="ls-footnote">Gaulois Aerion teams are highlighted. For teams level on points, recorded head-to-head results are applied before overall goal difference. Last updated: ' +
@@ -274,6 +276,22 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<div class="ls-error"><strong>Standings could not be loaded.</strong><span>' + esc(loadingError) +
         '</span><small>Check that the League Standings SQL migration has been run and the Supabase permissions are in place.</small></div></main>';
     }
+  }
+
+  async function deleteCompetition() {
+    if (!canManage() || !selectedId) return;
+    const competition = activeCompetition();
+    if (!competition) return;
+    const label = competition.age_group + ' ' + competition.division + ' · ' + competition.season;
+    const confirmed = window.confirm(
+      'Delete ' + label + '?\\n\\nThis permanently deletes the competition, its standings and all its fixtures/results. This cannot be undone.'
+    );
+    if (!confirmed) return;
+    const { error } = await supabase.from('syl_competitions').delete().eq('id', selectedId);
+    if (error) return showMessage('Unable to delete competition: ' + error.message);
+    selectedId = '';
+    showMessage('Competition and its associated standings and fixtures/results have been deleted.');
+    await rootRefresh();
   }
 
   async function saveCompetition(event) {
@@ -354,6 +372,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   document.addEventListener('click', async event => {
+    const deleteButton = event.target?.closest('[data-ls-delete-competition]');
+    if (deleteButton) {
+      await deleteCompetition();
+      return;
+    }
     const ageButton = event.target?.closest('[data-ls-age-group]');
     if (!ageButton) return;
     selectedAgeGroup = ageButton.dataset.lsAgeGroup;

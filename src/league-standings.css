@@ -63,3 +63,22 @@
 .ls-create-competition { margin-bottom:14px; }
 .ls-admin-block select { width:100%; min-width:0; padding:11px 12px; border:1px solid #d8e0eb; border-radius:9px; background:#fff; color:#172033; font:inherit; }
 @media (max-width:480px) { .ls-age-groups { gap:6px; } .ls-age-group { flex:1 0 25%; padding:10px 8px; } }
+
+
+/* Competition deletion control */
+.ls-delete-competition {
+  margin-left: 10px;
+  border: 1px solid #b94b55;
+  border-radius: 8px;
+  background: transparent;
+  color: #b94b55;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ls-delete-competition:hover { background: rgba(185, 75, 85, 0.1); }
+@media (max-width: 560px) {
+  .ls-competition-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ls-delete-competition { margin-left: 0; }
+}
