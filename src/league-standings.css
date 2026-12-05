@@ -82,3 +82,46 @@
   .ls-competition-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .ls-delete-competition { margin-left: 0; }
 }
+
+
+/* League Centre fixture pagination */
+.ls-fixture-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f5;
+}
+.ls-fixture-page-info,
+.ls-fixture-page-number {
+  color: #718096;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ls-fixture-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ls-fixture-page-btn {
+  padding: 8px 12px;
+  border: 1px solid #cbd7e6;
+  border-radius: 8px;
+  background: #fff;
+  color: #175ca6;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ls-fixture-page-btn:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+@media (max-width: 480px) {
+  .ls-fixture-pagination { align-items: flex-start; }
+  .ls-fixture-page-actions { width: 100%; justify-content: space-between; }
+}

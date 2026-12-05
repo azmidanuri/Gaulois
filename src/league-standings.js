@@ -5,6 +5,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   let competitions = [];
   let standings = [];
   let matches = [];
+  let fixturePage = 0;
+  const fixturePageSize = 5;
   let selectedId = '';
   let selectedAgeGroup = 'U8';
   const ageGroups = ['U8', 'U9', 'U10', 'U11', 'U12', 'U15'];
@@ -230,7 +232,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   function matchesPanel() {
     if (!matches.length) return '<div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div>';
-    return '<section class="ls-matches"><h3>Fixtures & results</h3>' + matches.map(m => {
+    const pageCount = Math.ceil(matches.length / fixturePageSize);
+    fixturePage = Math.min(Math.max(fixturePage, 0), pageCount - 1);
+    const start = fixturePage * fixturePageSize;
+    const visibleMatches = matches.slice(start, start + fixturePageSize);
+    const fixtureRows = visibleMatches.map(m => {
       const complete = m.home_score !== null && m.home_score !== undefined &&
         m.away_score !== null && m.away_score !== undefined;
       return '<article class="ls-match"><div class="ls-match-date">' + esc(dateLabel(m.match_date)) + '</div>' +
@@ -238,7 +244,17 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         (complete ? num(m.home_score) + ' – ' + num(m.away_score) : 'vs') +
         '</b><strong>' + esc(m.away_team) + '</strong></div>' +
         '<span class="ls-match-status">' + (complete ? 'RESULT' : 'UPCOMING') + '</span></article>';
-    }).join('') + '</section>';
+    }).join('');
+    const pagination = pageCount > 1
+      ? '<nav class="ls-fixture-pagination" aria-label="Fixture pages">' +
+        '<span class="ls-fixture-page-info">Showing ' + (start + 1) + '–' + Math.min(start + fixturePageSize, matches.length) + ' of ' + matches.length + '</span>' +
+        '<div class="ls-fixture-page-actions">' +
+        '<button type="button" class="ls-fixture-page-btn" data-ls-fixtures-page="' + (fixturePage - 1) + '"' + (fixturePage === 0 ? ' disabled' : '') + '>Previous</button>' +
+        '<span class="ls-fixture-page-number">Page ' + (fixturePage + 1) + ' of ' + pageCount + '</span>' +
+        '<button type="button" class="ls-fixture-page-btn" data-ls-fixtures-page="' + (fixturePage + 1) + '"' + (fixturePage >= pageCount - 1 ? ' disabled' : '') + '>Next</button>' +
+        '</div></nav>'
+      : '';
+    return '<section class="ls-matches"><h3>Fixtures & results</h3>' + fixtureRows + pagination + '</section>';
   }
 
   function renderContent() {
@@ -362,6 +378,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     }
     const { error } = await supabase.from('syl_matches').insert(payload);
     if (error) return showMessage('Unable to save fixture/result: ' + error.message);
+    fixturePage = 0;
     showMessage('Fixture/result saved. The league table has been recalculated automatically.');
     rootRefresh();
   }
@@ -372,6 +389,12 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   document.addEventListener('click', async event => {
+    const fixturePageButton = event.target?.closest('[data-ls-fixtures-page]');
+    if (fixturePageButton && !fixturePageButton.disabled) {
+      fixturePage = Number(fixturePageButton.dataset.lsFixturesPage);
+      await rootRefresh();
+      return;
+    }
     const deleteButton = event.target?.closest('[data-ls-delete-competition]');
     if (deleteButton) {
       await deleteCompetition();
@@ -381,12 +404,14 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     if (!ageButton) return;
     selectedAgeGroup = ageButton.dataset.lsAgeGroup;
     selectedId = '';
+    fixturePage = 0;
     await rootRefresh();
   });
 
   document.addEventListener('change', async event => {
     if (event.target?.id === 'ls-competition') {
       selectedId = event.target.value;
+      fixturePage = 0;
       await rootRefresh();
     }
   });
