@@ -539,6 +539,8 @@ export function initNotificationCenter({
     pendingItems = []
     announcements = []
     unreadAnnouncements = []
+    invoiceNotifications = []
+    unreadInvoiceNotifications = []
     readAnnouncementIds = new Set()
     updateBell()
   }
