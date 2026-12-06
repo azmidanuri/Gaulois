@@ -80,7 +80,7 @@ export function initPaymentPortal({
     const pending = (submissions || []).filter(item => item.status === 'pending')
     const history = (submissions || []).filter(item => item.status !== 'pending')
 
-    const invoiceCards = await Promise.all((invoices || []).map(async invoice => {
+    const invoiceCard = async invoice => {
       const url = await signedUrl(INVOICE_BUCKET, invoice.file_path)
       const player = playerMap.get(invoice.player_id)
       const submissionsForInvoice = (submissions || []).filter(item => item.invoice_id === invoice.id)
@@ -97,6 +97,7 @@ export function initPaymentPortal({
           </div>
           <div class="payment-meta">
             <strong>${money(invoice.amount)}</strong>
+            <span>Invoice date: ${dateLabel(invoice.invoice_date)}</span>
             <span>Due: ${dateLabel(invoice.due_date)}</span>
           </div>
           ${invoice.description ? `<p class="payment-description">${esc(invoice.description)}</p>` : ''}
@@ -106,6 +107,70 @@ export function initPaymentPortal({
           </div>
           ${latest?.status === 'rejected' ? `<p class="payment-rejection-note"><strong>Last rejection:</strong> ${esc(latest.rejection_reason || '')}</p>` : ''}
         </article>
+      `
+    }
+
+    // Group by invoice month, then age group, then player name.
+    // Native details elements are closed by default so the page opens compactly.
+    const monthGroups = new Map()
+    for (const invoice of invoices || []) {
+      const dateValue = invoice.invoice_date || invoice.created_at?.slice(0, 10) || ''
+      const monthKey = dateValue ? dateValue.slice(0, 7) : 'undated'
+      if (!monthGroups.has(monthKey)) monthGroups.set(monthKey, [])
+      monthGroups.get(monthKey).push(invoice)
+    }
+
+    const monthKeys = [...monthGroups.keys()].sort((a, b) => b.localeCompare(a))
+    const invoiceGroupsHtml = await Promise.all(monthKeys.map(async monthKey => {
+      const monthInvoices = monthGroups.get(monthKey)
+      const monthDate = monthKey === 'undated' ? null : new Date(monthKey + '-01T00:00:00')
+      const monthLabel = monthDate && !Number.isNaN(monthDate.getTime())
+        ? monthDate.toLocaleDateString('en-SG', { month: 'long', year: 'numeric' })
+        : 'Undated invoices'
+      const ageGroups = new Map()
+
+      for (const invoice of monthInvoices) {
+        const player = playerMap.get(invoice.player_id)
+        const ageGroup = player?.age_group || 'Unassigned age group'
+        if (!ageGroups.has(ageGroup)) ageGroups.set(ageGroup, new Map())
+        const playersInGroup = ageGroups.get(ageGroup)
+        const playerKey = invoice.player_id || 'unassigned-player'
+        if (!playersInGroup.has(playerKey)) {
+          playersInGroup.set(playerKey, { name: player?.name || 'Player unavailable', invoices: [] })
+        }
+        playersInGroup.get(playerKey).invoices.push(invoice)
+      }
+
+      const ageGroupNames = [...ageGroups.keys()].sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      )
+      const ageGroupHtml = await Promise.all(ageGroupNames.map(async ageGroup => {
+        const playersInGroup = ageGroups.get(ageGroup)
+        const playerEntries = [...playersInGroup.entries()].sort((a, b) =>
+          a[1].name.localeCompare(b[1].name, undefined, { sensitivity: 'base' })
+        )
+        const playerHtml = await Promise.all(playerEntries.map(async ([, entry]) => {
+          const cards = await Promise.all(entry.invoices.map(invoiceCard))
+          return `
+            <details class="invoice-group invoice-player-group">
+              <summary><span>${esc(entry.name)}</span><small>${entry.invoices.length} invoice(s)</small></summary>
+              <div class="invoice-group-content">${cards.join('')}</div>
+            </details>
+          `
+        }))
+        const groupCount = [...playersInGroup.values()].reduce((total, entry) => total + entry.invoices.length, 0)
+        return `
+          <details class="invoice-group invoice-age-group">
+            <summary><span>${esc(ageGroup)}</span><small>${groupCount} invoice(s) · ${playerEntries.length} player(s)</small></summary>
+            <div class="invoice-group-content">${playerHtml.join('')}</div>
+          </details>
+        `
+      }))
+      return `
+        <details class="invoice-group invoice-month-group">
+          <summary><span>${esc(monthLabel)}</span><small>${monthInvoices.length} invoice(s)</small></summary>
+          <div class="invoice-group-content">${ageGroupHtml.join('')}</div>
+        </details>
       `
     }))
 
@@ -201,7 +266,7 @@ export function initPaymentPortal({
 
         <section class="payment-section">
           <div class="payment-section-heading"><h3>Invoices</h3><span>${(invoices || []).length} total</span></div>
-          ${invoiceCards.length ? invoiceCards.join('') : '<div class="empty-state">No invoices have been created yet.</div>'}
+          ${invoiceGroupsHtml.length ? invoiceGroupsHtml.join('') : '<div class="empty-state">No invoices have been created yet.</div>'}
         </section>
 
         <section class="payment-section">
