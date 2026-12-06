@@ -1,13 +1,27 @@
 // Gaulois Aerion Academy — Tournament Portal
 // Loaded by src/main.js. Uses the existing Supabase client and portal helpers.
 
-export function initTournamentPortal({ supabase, root, getUser, canManage, visiblePlayers, header, backButton, icon, esc, formatDate, showMessage }) {
+export function initTournamentPortal({ supabase, root, getUser, getProfile, canManage, visiblePlayers, header, backButton, icon, esc, formatDate, showMessage }) {
   let tournaments = []
   let registrations = []
   let ageGroups = []
   let squadRows = []
+  let paymentInvoices = []
+  let itineraryRows = []
+  let tournamentAnnouncements = []
+  const ITINERARY_BUCKET = 'ga-tournament-itineraries'
+  const MAX_ITINERARY_BYTES = 10 * 1024 * 1024
 
   const user = () => getUser()
+  const isAdmin = () => getProfile()?.role === 'admin'
+  const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date())
+  const dateOffset = (value, offset) => {
+    const d = new Date(`${value}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + offset)
+    return d.toISOString().slice(0, 10)
+  }
+  const featureWindowOpen = (t, days) => Boolean(t.start_date && localToday() >= dateOffset(t.start_date, -days) && t.status !== 'completed')
+  const featureUnlockDate = (t, days) => dateOffset(t.start_date, -days)
 
   const statusLabel = value => ({
     draft: 'Draft', published: 'Open for registration', closed: 'Registration closed',
@@ -25,29 +39,36 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
   `
 
   async function loadTournaments() {
+    const { error: closeError } = await supabase.rpc('tournament_close_expired_registrations')
+    if (closeError) throw closeError
+
     const { data, error } = await supabase.from('tournaments').select('*').order('start_date', { ascending: true })
     if (error) throw error
     tournaments = data || []
-
     const ids = tournaments.map(t => t.id)
     if (!ids.length) {
-      ageGroups = []
-      registrations = []
-      squadRows = []
+      ageGroups = []; registrations = []; squadRows = []; paymentInvoices = []; itineraryRows = []; tournamentAnnouncements = []
       return
     }
-
-    const [groupsResult, registrationResult, squadResult] = await Promise.all([
+    const [groupsResult, registrationResult, squadResult, itineraryResult, announcementResult] = await Promise.all([
       supabase.from('tournament_age_groups').select('*').in('tournament_id', ids),
       supabase.from('tournament_registrations').select('*').in('tournament_id', ids),
-      supabase.from('tournament_squad_players').select('*').in('tournament_id', ids)
+      supabase.from('tournament_squad_players').select('*').in('tournament_id', ids),
+      supabase.from('tournament_itineraries').select('*').in('tournament_id', ids),
+      supabase.from('tournament_announcements').select('*').in('tournament_id', ids).order('created_at', { ascending: false })
     ])
-    if (groupsResult.error) throw groupsResult.error
-    if (registrationResult.error) throw registrationResult.error
-    if (squadResult.error) throw squadResult.error
+    for (const result of [groupsResult, registrationResult, squadResult, itineraryResult, announcementResult]) if (result.error) throw result.error
     ageGroups = groupsResult.data || []
     registrations = registrationResult.data || []
     squadRows = squadResult.data || []
+    itineraryRows = itineraryResult.data || []
+    tournamentAnnouncements = announcementResult.data || []
+    paymentInvoices = []
+    if (isAdmin() || getProfile()?.role === 'parent') {
+      const { data: invoiceData, error: invoiceError } = await supabase.from('payment_invoices').select('id,tournament_id,player_id,payment_status,amount,title').in('tournament_id', ids)
+      if (invoiceError) throw invoiceError
+      paymentInvoices = invoiceData || []
+    }
   }
 
   function groupsFor(id) {
@@ -61,6 +82,25 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
 
   function registrationFor(tournamentId, playerId) {
     return registrations.find(r => String(r.tournament_id) === String(tournamentId) && String(r.player_id) === String(playerId))
+  }
+
+  function paymentStatusFor(tournamentId, playerId) {
+    const rows = paymentInvoices.filter(row => String(row.tournament_id) === String(tournamentId) && String(row.player_id) === String(playerId))
+    if (!rows.length) return 'Not invoiced'
+    const paidCount = rows.filter(row => row.payment_status === 'paid').length
+    if (paidCount === rows.length) return 'Paid'
+    if (paidCount > 0) return 'Part-paid'
+    if (rows.some(row => row.payment_status === 'submitted')) return 'Awaiting review'
+    return 'Unpaid'
+  }
+
+  function itineraryFor(tournamentId) { return itineraryRows.find(row => String(row.tournament_id) === String(tournamentId)) || null }
+  function announcementsFor(tournamentId) { return tournamentAnnouncements.filter(row => String(row.tournament_id) === String(tournamentId)) }
+  async function signedItineraryUrl(path) {
+    if (!path) return null
+    const { data, error } = await supabase.storage.from(ITINERARY_BUCKET).createSignedUrl(path, 300)
+    if (error) { console.error('Tournament itinerary link could not be created:', error.message); return null }
+    return data?.signedUrl || null
   }
 
   function tournamentCard(t) {
@@ -118,7 +158,7 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
     return `
       <div class="tournament-table-wrap">
         <table class="tournament-table">
-          <thead><tr><th>Player</th><th>Age group</th><th>Availability</th><th>Selection</th><th>Parent response</th></tr></thead>
+          <thead><tr><th>Player</th><th>Age group</th><th>Availability</th><th>Selection</th><th>Parent response</th>${isAdmin() ? '<th>Tournament invoice</th>' : ''}</tr></thead>
           <tbody>
             ${rows.map(r => {
               const p = playerMap.get(String(r.player_id))
@@ -128,8 +168,9 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
                 <td>${badge(r.availability)}</td>
                 <td>${badge(r.selection_status)}</td>
                 <td>${badge(r.parent_confirmation)}</td>
+                ${isAdmin() ? `<td>${esc(paymentStatusFor(t.id, r.player_id))}</td>` : ''}
               </tr>`
-            }).join('') || '<tr><td colspan="5">No registrations yet.</td></tr>'}
+            }).join('') || `<tr><td colspan="${isAdmin() ? 6 : 5}">No registrations yet.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -159,10 +200,10 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
     const players = myPlayersFor(t)
     return players.map(p => {
       const r = registrationFor(t.id, p.id)
-      const deadlinePassed = t.registration_deadline && t.registration_deadline < new Date().toISOString().slice(0, 10)
+      const deadlinePassed = t.registration_deadline && t.registration_deadline < localToday()
       const open = t.status === 'published' && !deadlinePassed
       return `<article class="tournament-player-card">
-        <div><strong>${esc(p.name)}</strong><small>${esc(p.age_group || '')}</small></div>
+        <div><strong>${esc(p.name)}</strong><small>${esc(p.age_group || '')}</small>${getProfile()?.role === 'parent' && paymentStatusFor(t.id, p.id) !== 'Not invoiced' ? `<small>Tournament invoice: ${esc(paymentStatusFor(t.id, p.id))}</small>` : ''}</div>
         ${r ? `
           <div class="tournament-status-grid">
             <span>Availability ${badge(r.availability)}</span>
@@ -210,7 +251,35 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
       </section>`
   }
 
-  function detailPage(t) {
+  function tournamentResourcesHtml(t, itinerary, itineraryUrl, announcements, canUploadItinerary, canPostAnnouncements) {
+    let html = '<section class="tournament-panel"><h3>Tournament itinerary</h3>'
+    if (itinerary) {
+      html += '<p><strong>' + esc(itinerary.file_name || 'Tournament itinerary') + '</strong></p>'
+      html += itineraryUrl ? '<a class="secondary-btn" href="' + esc(itineraryUrl) + '" target="_blank" rel="noopener">View itinerary PDF</a>' : '<p class="muted">The itinerary link could not be loaded.</p>'
+      html += '<small class="muted">Last updated ' + formatDate((itinerary.updated_at || itinerary.created_at || '').slice(0, 10)) + '</small>'
+    } else { html += '<p class="muted">The itinerary has not been uploaded yet.</p>' }
+    if (canUploadItinerary) {
+      html += '<form id="tournament-itinerary-form" data-tournament-id="' + t.id + '" class="tournament-content-form"><label for="tournament-itinerary-file">Upload itinerary PDF (maximum 10 MB)</label><input id="tournament-itinerary-file" name="itinerary_file" type="file" accept="application/pdf,.pdf" required><button class="primary-btn" type="submit">' + (itinerary ? 'Replace itinerary' : 'Upload itinerary') + '</button></form>'
+    } else if (canManage() && t.status !== 'completed') {
+      html += '<p class="muted">Itinerary upload unlocks on ' + formatDate(featureUnlockDate(t, 14)) + ' (14 days before the tournament).</p>'
+    }
+    html += '</section><section class="tournament-panel"><h3>Tournament announcements</h3>'
+    if (announcements.length) {
+      html += announcements.map(item => '<article class="tournament-announcement"><strong>' + esc(item.title) + '</strong><small>' + formatDate((item.created_at || '').slice(0, 10)) + '</small><p>' + esc(item.message).replace(/\n/g, '<br>') + '</p></article>').join('')
+    } else { html += '<p class="muted">There are no tournament announcements yet.</p>' }
+    if (canPostAnnouncements) {
+      html += '<form id="tournament-announcement-form" data-tournament-id="' + t.id + '" class="tournament-content-form"><label for="tournament-announcement-title">Announcement title</label><input id="tournament-announcement-title" name="title" maxlength="150" required placeholder="e.g. Travel arrangements"><label for="tournament-announcement-message">Message</label><textarea id="tournament-announcement-message" name="message" rows="4" maxlength="3000" required placeholder="Write an update for parents and players"></textarea><button class="primary-btn" type="submit">Post tournament announcement</button></form>'
+    } else if (canManage() && t.status !== 'completed') {
+      html += '<p class="muted">Tournament announcements unlock on ' + formatDate(featureUnlockDate(t, 21)) + ' (21 days before the tournament).</p>'
+    }
+    return html + '</section>'
+  }
+  async function detailPage(t) {
+    const itinerary = itineraryFor(t.id)
+    const itineraryUrl = itinerary ? await signedItineraryUrl(itinerary.file_path) : null
+    const announcements = announcementsFor(t.id)
+    const canUploadItinerary = canManage() && featureWindowOpen(t, 14)
+    const canPostAnnouncements = canManage() && featureWindowOpen(t, 21)
     return `
       ${header()}
       <main class="container">
@@ -239,6 +308,7 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
             <div class="tournament-player-list">${parentPlayerRows(t)}</div>
           </section>
         `}
+        ${tournamentResourcesHtml(t, itinerary, itineraryUrl, announcements, canUploadItinerary, canPostAnnouncements)}
       </main>`
   }
 
@@ -266,7 +336,7 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
     await loadTournaments()
     const id = sessionStorage.getItem('ga-tournament-open')
     const t = id ? tournaments.find(x => String(x.id) === String(id)) : null
-    root.innerHTML = t ? detailPage(t) : listPage()
+    root.innerHTML = t ? await detailPage(t) : listPage()
   }
 
   function csvDownload(filename, rows) {
@@ -336,6 +406,41 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
 
     await renderTournamentPage()
     showMessage('Tournament selection saved. Selected parents can now confirm or decline in their portal.')
+  }
+
+  async function uploadItinerary(form) {
+    if (!canManage()) throw new Error('Only staff can upload tournament itineraries.')
+    const tournamentId = form.dataset.tournamentId
+    const tournament = tournaments.find(row => String(row.id) === String(tournamentId))
+    if (!tournament || !featureWindowOpen(tournament, 14)) throw new Error('Itinerary uploads open 14 days before the tournament.')
+    const file = form.querySelector('input[type="file"]')?.files?.[0]
+    if (!file || file.type !== 'application/pdf' || file.size > MAX_ITINERARY_BYTES) throw new Error('Please select a PDF itinerary no larger than 10 MB.')
+    const previous = itineraryFor(tournamentId)
+    const path = tournamentId + '/' + crypto.randomUUID() + '.pdf'
+    const { error: uploadError } = await supabase.storage.from(ITINERARY_BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false })
+    if (uploadError) throw new Error('The itinerary could not be uploaded: ' + uploadError.message)
+    const { error: saveError } = await supabase.from('tournament_itineraries').upsert({ tournament_id: tournamentId, file_path: path, file_name: file.name, uploaded_by: user().id, updated_at: new Date().toISOString() }, { onConflict: 'tournament_id' })
+    if (saveError) { await supabase.storage.from(ITINERARY_BUCKET).remove([path]); throw saveError }
+    if (previous?.file_path) {
+      const { error: cleanupError } = await supabase.storage.from(ITINERARY_BUCKET).remove([previous.file_path])
+      if (cleanupError) console.warn('Previous itinerary could not be removed:', cleanupError.message)
+    }
+    showMessage('Tournament itinerary uploaded.')
+    await renderTournamentPage()
+  }
+
+  async function postAnnouncement(form) {
+    if (!canManage()) throw new Error('Only staff can post tournament announcements.')
+    const tournamentId = form.dataset.tournamentId
+    const tournament = tournaments.find(row => String(row.id) === String(tournamentId))
+    if (!tournament || !featureWindowOpen(tournament, 21)) throw new Error('Tournament announcements open 21 days before the tournament.')
+    const title = form.querySelector('[name="title"]')?.value.trim()
+    const message = form.querySelector('[name="message"]')?.value.trim()
+    if (!title || !message) throw new Error('Enter an announcement title and message.')
+    const { error } = await supabase.from('tournament_announcements').insert({ tournament_id: tournamentId, title, message, created_by: user().id })
+    if (error) throw error
+    showMessage('Tournament announcement posted.')
+    await renderTournamentPage()
   }
 
   async function handleClick(event) {
@@ -553,12 +658,12 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
     }
   }
     async function handleSubmit(event) {
-    if (event.target.id !== 'tournament-create-form') return
-
+    const form = event.target
+    if (!['tournament-create-form', 'tournament-itinerary-form', 'tournament-announcement-form'].includes(form.id)) return
     event.preventDefault()
     if (!canManage()) return
-
-    const form = event.target
+    if (form.id === 'tournament-itinerary-form') { await uploadItinerary(form); return }
+    if (form.id === 'tournament-announcement-form') { await postAnnouncement(form); return }
     const groups = [...form.querySelectorAll(
       'input[name="t-age-group"]:checked'
     )].map(x => x.value)
@@ -621,7 +726,10 @@ export function initTournamentPortal({ supabase, root, getUser, canManage, visib
   }
 
   root.addEventListener('click', handleClick)
-  root.addEventListener('submit', handleSubmit)
+  root.addEventListener('submit', async event => {
+    try { await handleSubmit(event) }
+    catch (error) { console.error('Tournament form submission failed:', error); showMessage(error.message || 'Tournament form could not be submitted.') }
+  })
 
   return { renderTournamentPage }
 }
