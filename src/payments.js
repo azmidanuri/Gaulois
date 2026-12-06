@@ -89,7 +89,7 @@ export function initPaymentPortal({
         <article class="payment-card">
           <div class="payment-card-top">
             <div>
-              <strong>${esc(invoice.title)}</strong>
+              <button class="invoice-open-button" type="button" data-invoice-open="${esc(invoice.id)}">${esc(invoice.title)}</button>
               <small>${esc(player ? player.name + ' · ' + player.age_group : 'Player unavailable')}</small>
               ${invoice.tournament_id ? `<small>Tournament: ${esc((tournaments || []).find(t => String(t.id) === String(invoice.tournament_id))?.name || 'Tournament')}</small>` : ''}
             </div>
@@ -302,7 +302,7 @@ export function initPaymentPortal({
       return `
         <article class="payment-card">
           <div class="payment-card-top">
-            <div><strong>${esc(invoice.title)}</strong><small>${esc(player ? player.name + ' · ' + player.age_group : 'Player')}</small></div>
+            <div><button class="invoice-open-button" type="button" data-invoice-open="${esc(invoice.id)}">${esc(invoice.title)}</button><small>${esc(player ? player.name + ' · ' + player.age_group : 'Player')}</small></div>
             <span class="payment-status ${statusClass(invoice.payment_status)}">${statusLabel(invoice.payment_status)}</span>
           </div>
           <div class="payment-meta"><strong>${money(invoice.amount)}</strong><span>Invoice date: ${dateLabel(invoice.invoice_date)}</span><span>Due: ${dateLabel(invoice.due_date)}</span></div>
@@ -346,6 +346,59 @@ export function initPaymentPortal({
         ${cards.length ? cards.join('') : '<div class="empty-state">There are no invoices for your linked player accounts yet.</div>'}
       </main>
     `
+  }
+
+  async function renderInvoiceDetail(invoiceId) {
+    const role = getProfile()?.role
+    if (!['admin', 'parent'].includes(role)) throw new Error('You do not have access to this invoice.')
+    const [{ data: invoice, error: invoiceError }, { data: submissions, error: submissionError }] = await Promise.all([
+      supabase.from('payment_invoices').select('*').eq('id', invoiceId).single(),
+      supabase.from('payment_submissions').select('*').eq('invoice_id', invoiceId).order('created_at', { ascending: false })
+    ])
+    if (invoiceError) throw invoiceError
+    if (submissionError) throw submissionError
+    if (!invoice) throw new Error('Invoice could not be found.')
+    const player = (getPlayers() || []).find(item => String(item.id) === String(invoice.player_id))
+    const invoiceUrl = await signedUrl(INVOICE_BUCKET, invoice.file_path)
+    let tournamentName = 'Not linked'
+    if (invoice.tournament_id) {
+      const { data, error } = await supabase.from('tournaments').select('name').eq('id', invoice.tournament_id).maybeSingle()
+      if (error) throw error
+      tournamentName = data?.name || 'Tournament'
+    }
+    const proofCards = await Promise.all((submissions || []).map(async submission => {
+      const proofUrl = await signedUrl(PROOF_BUCKET, submission.file_path)
+      const pending = submission.status === 'pending'
+      return '<article class="payment-card payment-detail-proof" data-submission-card="' + esc(submission.id) + '">' +
+        '<div class="payment-card-top"><div><strong>Payment proof</strong><small>Submitted ' + dateLabel(submission.created_at?.slice(0, 10)) + '</small></div>' +
+        '<span class="payment-status ' + statusClass(submission.status) + '">' + statusLabel(submission.status) + '</span></div>' +
+        (proofUrl ? '<a class="payment-proof-preview payment-detail-proof-image" href="' + esc(proofUrl) + '" target="_blank" rel="noopener"><img src="' + esc(proofUrl) + '" alt="Payment proof screenshot"><span>Open full screenshot</span></a>' : '<p class="muted">Screenshot could not be loaded.</p>') +
+        (submission.rejection_reason ? '<p class="payment-rejection-note"><strong>Rejection reason:</strong> ' + esc(submission.rejection_reason) + '</p>' : '') +
+        (role === 'admin' && pending ? '<label for="payment-detail-reason-' + esc(submission.id) + '">Rejection reason (required if rejecting)</label><textarea id="payment-detail-reason-' + esc(submission.id) + '" rows="2" maxlength="500" placeholder="Explain what needs to be corrected"></textarea><div class="payment-review-actions"><button class="primary-btn" type="button" data-payment-action="confirm" data-submission-id="' + esc(submission.id) + '">Confirm payment</button><button class="danger-btn" type="button" data-payment-action="reject" data-submission-id="' + esc(submission.id) + '">Reject proof</button></div>' : '') +
+        '</article>'
+    }))
+    const latest = submissions?.[0]
+    const canSubmit = role === 'parent' && invoice.payment_status === 'unpaid' && Boolean(invoice.file_path)
+    root.innerHTML = header() +
+      '<main class="container payment-page payment-detail-page">' +
+      '<button class="secondary-btn payment-detail-back" type="button" data-payment-back>← Back to invoices</button>' +
+      '<div class="page-heading"><h2>' + esc(invoice.title) + '</h2><p class="muted">' + esc(player ? player.name + ' · ' + player.age_group : 'Player unavailable') + '</p></div>' +
+      '<section class="management-panel payment-detail-summary"><div class="payment-card-top"><h3>Fee details</h3><span class="payment-status ' + statusClass(invoice.payment_status) + '">' + statusLabel(invoice.payment_status) + '</span></div>' +
+      '<div class="payment-detail-grid">' +
+      '<div><small>Amount</small><strong>' + money(invoice.amount) + '</strong></div>' +
+      '<div><small>Invoice number</small><strong>' + esc(invoice.invoice_number || 'Not provided') + '</strong></div>' +
+      '<div><small>Invoice date</small><strong>' + dateLabel(invoice.invoice_date) + '</strong></div>' +
+      '<div><small>Due date</small><strong>' + dateLabel(invoice.due_date) + '</strong></div>' +
+      '<div><small>Tournament</small><strong>' + esc(tournamentName) + '</strong></div>' +
+      '<div><small>Created</small><strong>' + dateLabel(invoice.created_at?.slice(0, 10)) + '</strong></div></div>' +
+      (invoice.description ? '<p class="payment-description">' + esc(invoice.description) + '</p>' : '') +
+      '<div class="payment-card-actions">' + (invoiceUrl ? '<a class="secondary-btn" href="' + esc(invoiceUrl) + '" target="_blank" rel="noopener">View PDF invoice</a>' : '<span class="muted">Invoice PDF not uploaded</span>') + '</div>' +
+      (latest?.status === 'rejected' ? '<p class="payment-rejection-note"><strong>Latest rejection:</strong> ' + esc(latest.rejection_reason || 'No reason provided') + '</p>' : '') +
+      (invoice.payment_status === 'submitted' ? '<p class="payment-waiting-note">Payment proof submitted and awaiting academy review.</p>' : '') +
+      (canSubmit ? '<form class="payment-proof-form" data-invoice-id="' + esc(invoice.id) + '"><label for="proof-detail-' + esc(invoice.id) + '">' + (latest?.status === 'rejected' ? 'Upload a corrected payment screenshot' : 'Upload payment screenshot') + '</label><input id="proof-detail-' + esc(invoice.id) + '" name="proof_file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required><small>JPG or PNG only · Maximum 5 MB</small><button class="primary-btn" type="submit">' + (latest?.status === 'rejected' ? 'Resubmit payment proof' : 'Submit payment proof') + '</button></form>' : '') +
+      '</section><section class="payment-section"><div class="payment-section-heading"><h3>Payment proof history</h3><span>' + (submissions || []).length + ' submission(s)</span></div>' +
+      (proofCards.length ? proofCards.join('') : '<div class="empty-state">No payment proof has been submitted for this invoice.</div>') +
+      '</section></main>'
   }
 
   async function render() {
@@ -520,6 +573,17 @@ export function initPaymentPortal({
   })
 
   root.addEventListener('click', async event => {
+    const back = event.target.closest('[data-payment-back]')
+    if (back) {
+      try { await render() } catch (error) { showMessage(error.message || 'Invoices could not be loaded.') }
+      return
+    }
+    const openInvoice = event.target.closest('[data-invoice-open]')
+    if (openInvoice) {
+      try { await renderInvoiceDetail(openInvoice.dataset.invoiceOpen) }
+      catch (error) { console.error('Invoice detail failed:', error); showMessage(error.message || 'Invoice details could not be loaded.') }
+      return
+    }
     const button = event.target.closest('[data-payment-action]')
     if (!button) return
     try {
