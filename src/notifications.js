@@ -4,6 +4,8 @@ export function initNotificationCenter({
   let pendingItems = []
   let announcements = []
   let unreadAnnouncements = []
+  let invoiceNotifications = []
+  let unreadInvoiceNotifications = []
   let readAnnouncementIds = new Set()
   let panelOpen = false
   let activeTab = 'current'
@@ -154,18 +156,39 @@ export function initNotificationCenter({
         ...a, isRead: readAnnouncementIds.has(a.id)
       }))
       unreadAnnouncements = announcements.filter(a => !a.isRead)
+
+      if (profile.role === 'parent') {
+        const { data: invoiceRows, error: invoiceNotificationError } = await supabase
+          .from('ga_user_notifications')
+          .select('id,notification_type,title,body,related_id,created_at,read_at')
+          .eq('notification_type', 'invoice_issued')
+          .order('created_at', { ascending: false })
+          .limit(50)
+        if (invoiceNotificationError) throw invoiceNotificationError
+        invoiceNotifications = (invoiceRows || []).map(row => ({
+          ...row,
+          kind: 'invoice',
+          isRead: Boolean(row.read_at)
+        }))
+        unreadInvoiceNotifications = invoiceNotifications.filter(row => !row.isRead)
+      } else {
+        invoiceNotifications = []
+        unreadInvoiceNotifications = []
+      }
       pendingItems = nextPending
     } catch (error) {
       console.error('Notifications could not be loaded:', error)
       pendingItems = []
       unreadAnnouncements = []
+      invoiceNotifications = []
+      unreadInvoiceNotifications = []
     }
 
     updateBell()
   }
 
   function updateBell() {
-    const count = pendingItems.length + unreadAnnouncements.length
+    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length
     const button = root.querySelector('.notification-bell')
     const badge = root.querySelector('.notification-count')
     if (button) button.setAttribute('aria-label', count
@@ -186,30 +209,35 @@ export function initNotificationCenter({
 
   function card(item, history = false) {
     const announcement = item.kind === 'announcement'
-    const meta = announcement
+    const invoice = item.kind === 'invoice'
+    const meta = announcement || invoice
       ? dateLabel((item.created_at || '').slice(0, 10))
       : item.meta
-    const status = announcement
+    const status = announcement || invoice
       ? (item.isRead
           ? '<span class="notification-status is-read">Read</span>'
           : '<span class="notification-status is-new">New</span>')
       : '<span class="notification-status is-pending">Pending</span>'
-    const action = announcement ? 'open-announcement' : 'open-pending'
+    const action = announcement ? 'open-announcement' : invoice ? 'open-invoice' : 'open-pending'
+    const iconClass = announcement ? 'announcement' : invoice ? 'invoice' : 'pending'
+    const iconText = announcement ? '!' : invoice ? '$' : '✓'
+    const category = announcement
+      ? (item.age_group || 'All academy teams')
+      : invoice ? 'Payment · Invoice issued' : 'Action required'
 
     return '<button type="button" class="notification-item" data-notification-action="' + action +
       '" data-id="' + esc(item.id) + '">' +
-      '<span class="notification-item-icon ' + (announcement ? 'announcement' : 'pending') + '">' +
-      (announcement ? '!' : '✓') + '</span>' +
+      '<span class="notification-item-icon ' + iconClass + '">' + iconText + '</span>' +
       '<span class="notification-item-copy"><strong>' + esc(item.title) + '</strong>' +
       '<span>' + esc(item.body) + '</span><small>' +
-      esc(announcement ? (item.age_group || 'All academy teams') : 'Action required') +
-      (meta ? ' · ' + esc(meta) : '') + '</small></span>' +
+      esc(category) + (meta ? ' · ' + esc(meta) : '') + '</small></span>' +
       (history ? status : '') + '</button>'
   }
 
   function currentItems() {
     return pendingItems.map(p => ({ ...p, kind: 'pending' })).concat(
-      unreadAnnouncements.map(a => ({ ...a, kind: 'announcement' }))
+      unreadAnnouncements.map(a => ({ ...a, kind: 'announcement' })),
+      unreadInvoiceNotifications.map(n => ({ ...n, kind: 'invoice' }))
     )
   }
 
@@ -222,9 +250,13 @@ export function initNotificationCenter({
     removeLayer()
     panelOpen = true
     const current = currentItems()
-    const history = announcements.length
-      ? announcements.slice(0, 40).map(a => card({ ...a, kind: 'announcement' }, true)).join('')
-      : '<div class="notification-empty">No announcement history yet.</div>'
+    const historyItems = announcements.map(a => ({ ...a, kind: 'announcement' }))
+      .concat(invoiceNotifications.map(n => ({ ...n, kind: 'invoice' })))
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 60)
+    const history = historyItems.length
+      ? historyItems.map(item => card(item, true)).join('')
+      : '<div class="notification-empty">No notification history yet.</div>'
     const active = current.length
       ? current.map(item => card(item)).join('')
       : '<div class="notification-empty">You are all caught up. No pending items or new announcements.</div>'
@@ -239,7 +271,7 @@ export function initNotificationCenter({
             '<button type="button" class="' + (activeTab === 'current' ? 'active' : '') + '" data-notification-action="tab-current">Current</button>' +
             '<button type="button" class="' + (activeTab === 'history' ? 'active' : '') + '" data-notification-action="tab-history">History</button>' +
           '</div><div class="notification-list">' + (activeTab === 'history' ? history : active) + '</div>' +
-          '<div class="notification-panel-footer"><small>Pending attendance items disappear once responses are submitted.</small></div>' +
+          '<div class="notification-panel-footer"><small>Invoice notifications remain in your history. Pending attendance items disappear once responses are submitted.</small></div>' +
         '</section></div>'
     )
     updateBell()
@@ -275,6 +307,21 @@ export function initNotificationCenter({
     readAnnouncementIds.add(id)
   }
 
+  async function markInvoiceRead(id) {
+    const user = getUser()
+    if (!user) return
+    const { error } = await supabase.from('ga_user_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .is('read_at', null)
+    if (error) throw error
+    invoiceNotifications = invoiceNotifications.map(item =>
+      item.id === id ? { ...item, isRead: true, read_at: new Date().toISOString() } : item
+    )
+    unreadInvoiceNotifications = invoiceNotifications.filter(item => !item.isRead)
+  }
+
   async function handleAction(event) {
     const target = event.target.closest('[data-notification-action]')
     if (!target) return
@@ -303,6 +350,11 @@ export function initNotificationCenter({
       await loadNotifications()
       removeLayer()
       await navigate('announcements')
+    } else if (action === 'open-invoice') {
+      await markInvoiceRead(target.dataset.id)
+      await loadNotifications()
+      removeLayer()
+      await navigate('payments')
     }
   }
 
@@ -323,7 +375,7 @@ export function initNotificationCenter({
       if (key) sessionStorage.setItem(key, 'shown')
     } catch (error) {}
 
-    if (pendingItems.length || unreadAnnouncements.length) renderPopup()
+    if (pendingItems.length || unreadAnnouncements.length || unreadInvoiceNotifications.length) renderPopup()
   }
 
   function onLogout() {
@@ -335,6 +387,8 @@ export function initNotificationCenter({
     pendingItems = []
     announcements = []
     unreadAnnouncements = []
+    invoiceNotifications = []
+    unreadInvoiceNotifications = []
     readAnnouncementIds = new Set()
     updateBell()
   }
