@@ -66,13 +66,15 @@ export function initPaymentPortal({
     const players = getPlayers() || []
     const playerMap = new Map(players.map(player => [player.id, player]))
 
-    const [{ data: invoices, error: invoiceError }, { data: submissions, error: submissionError }] = await Promise.all([
+    const [{ data: invoices, error: invoiceError }, { data: submissions, error: submissionError }, { data: tournaments, error: tournamentError }] = await Promise.all([
       supabase.from('payment_invoices').select('*').order('created_at', { ascending: false }),
-      supabase.from('payment_submissions').select('*').order('created_at', { ascending: false }).limit(60)
+      supabase.from('payment_submissions').select('*').order('created_at', { ascending: false }).limit(60),
+      supabase.from('tournaments').select('id,name,start_date').order('start_date', { ascending: true })
     ])
 
     if (invoiceError) throw invoiceError
     if (submissionError) throw submissionError
+    if (tournamentError) throw tournamentError
 
     const invoiceMap = new Map((invoices || []).map(invoice => [invoice.id, invoice]))
     const pending = (submissions || []).filter(item => item.status === 'pending')
@@ -89,6 +91,7 @@ export function initPaymentPortal({
             <div>
               <strong>${esc(invoice.title)}</strong>
               <small>${esc(player ? player.name + ' · ' + player.age_group : 'Player unavailable')}</small>
+              ${invoice.tournament_id ? `<small>Tournament: ${esc((tournaments || []).find(t => String(t.id) === String(invoice.tournament_id))?.name || 'Tournament')}</small>` : ''}
             </div>
             <span class="payment-status ${statusClass(invoice.payment_status)}">${statusLabel(invoice.payment_status)}</span>
           </div>
@@ -164,6 +167,12 @@ export function initPaymentPortal({
             <label for="payment-player">Player name</label>
             <select id="payment-player" name="player_id" required disabled>
               <option value="">Select an age group first</option>
+            </select>
+
+            <label for="payment-tournament">Tournament (optional)</label>
+            <select id="payment-tournament" name="tournament_id">
+              <option value="">Not linked to a tournament</option>
+              ${(tournaments || []).filter(t => t.status !== 'completed').map(t => `<option value="${esc(t.id)}">${esc(t.name)} · ${dateLabel(t.start_date)}</option>`).join('')}
             </select>
 
             <label for="payment-title">Invoice title</label>
@@ -288,6 +297,7 @@ export function initPaymentPortal({
     if (getProfile()?.role !== 'admin') throw new Error('Only administrators can create invoices.')
     const data = new FormData(form)
     const playerId = String(data.get('player_id') || '')
+    const tournamentId = String(data.get('tournament_id') || '') || null
     const title = String(data.get('title') || '').trim()
     const amount = Number(data.get('amount'))
     const invoiceDate = String(data.get('invoice_date') || '')
@@ -297,6 +307,16 @@ export function initPaymentPortal({
     if (!playerId || !title || !Number.isFinite(amount) || amount <= 0 || !invoiceDate) {
       throw new Error('Please complete the player, title, amount and invoice date.')
     }
+
+    if (tournamentId) {
+      const selectedPlayer = (getPlayers() || []).find(player => String(player.id) === playerId)
+      const { data: eligibleGroups, error: groupError } = await supabase.from('tournament_age_groups').select('age_group').eq('tournament_id', tournamentId)
+      if (groupError) throw groupError
+      if (!selectedPlayer || !(eligibleGroups || []).some(group => group.age_group === selectedPlayer.age_group)) {
+        throw new Error('The selected player is not in an age group eligible for this tournament.')
+      }
+    }
+
     if (!(file instanceof File) || file.type !== 'application/pdf' || file.size > MAX_INVOICE_BYTES) {
       throw new Error('Please select a PDF invoice no larger than 10 MB.')
     }
@@ -306,6 +326,7 @@ export function initPaymentPortal({
       .from('payment_invoices')
       .insert({
         player_id: playerId,
+        tournament_id: tournamentId,
         title,
         description: String(data.get('description') || '').trim() || null,
         amount,

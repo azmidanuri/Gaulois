@@ -41,3 +41,14 @@
   .tournament-select-row { align-items:flex-start; flex-direction:column; }
   .tournament-panel .secondary-btn { margin-left:0; }
 }
+
+/* Tournament itinerary and announcement panels */
+.tournament-content-form { display:grid; gap:10px; margin-top:18px; padding-top:16px; border-top:1px solid #e7ebf1; }
+.tournament-content-form input:not([type=file]),.tournament-content-form textarea { width:100%; padding:11px 12px; border:1px solid #d7dde7; border-radius:9px; font:inherit; background:#fff; }
+.tournament-content-form input[type=file] { width:100%; padding:10px; border:1px dashed #c8d1df; border-radius:9px; background:#f8fafc; }
+.tournament-content-form .primary-btn { justify-self:start; }
+.tournament-announcement { padding:14px 0; border-bottom:1px solid #e8edf3; }
+.tournament-announcement:last-child { border-bottom:0; }
+.tournament-announcement strong,.tournament-announcement small { display:block; }
+.tournament-announcement small { margin-top:4px; color:#778195; font-size:.8rem; }
+.tournament-announcement p { white-space:normal; overflow-wrap:anywhere; }

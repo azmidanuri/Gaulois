@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import './style.css'
 import './portal-features.css'
 import { initTournamentPortal } from './tournament.js'
+import './tournament.css'
 import { initVideoPortal } from './videos.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
@@ -2757,6 +2758,7 @@ const tournamentPortal = initTournamentPortal({
   supabase,
   root,
   getUser: () => user,
+  getProfile: () => profile,
   canManage,
   visiblePlayers,
   header,
