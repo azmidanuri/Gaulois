@@ -200,7 +200,7 @@ export function initNotificationCenter({
   }
 
   function headerButton() {
-    const count = pendingItems.length + unreadAnnouncements.length
+    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length
     return '<button type="button" class="notification-bell" data-notification-action="toggle" aria-label="Notifications">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' +
       '<span class="notification-count"' + (count ? '' : ' hidden') + '>' +
@@ -220,15 +220,17 @@ export function initNotificationCenter({
       : '<span class="notification-status is-pending">Pending</span>'
     const action = announcement ? 'open-announcement' : invoice ? 'open-invoice' : 'open-pending'
     const iconClass = announcement ? 'announcement' : invoice ? 'invoice' : 'pending'
-    const iconText = announcement ? '!' : invoice ? '
+    const iconText = announcement ? '!' : invoice ? '$' : '✓'
+    const category = announcement
+      ? (item.age_group || 'All academy teams')
+      : invoice ? 'Payment · Invoice issued' : 'Action required'
 
     return '<button type="button" class="notification-item" data-notification-action="' + action +
       '" data-id="' + esc(item.id) + '">' +
       '<span class="notification-item-icon ' + iconClass + '">' + iconText + '</span>' +
       '<span class="notification-item-copy"><strong>' + esc(item.title) + '</strong>' +
       '<span>' + esc(item.body) + '</span><small>' +
-      esc(category) +
-      (meta ? ' · ' + esc(meta) : '') + '</small></span>' +
+      esc(category) + (meta ? ' · ' + esc(meta) : '') + '</small></span>' +
       (history ? status : '') + '</button>'
   }
 
@@ -525,7 +527,7 @@ export function initNotificationCenter({
       if (key) sessionStorage.setItem(key, 'shown')
     } catch (error) {}
 
-    if (pendingItems.length || unreadAnnouncements.length) renderPopup()
+    if (pendingItems.length || unreadAnnouncements.length || unreadInvoiceNotifications.length) renderPopup()
   }
 
   function onLogout() {
