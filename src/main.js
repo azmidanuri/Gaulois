@@ -10,6 +10,7 @@ import './league-standings.css'
 import { initTrialPortal } from './trials.js'
 import { initCalendarPortal } from './calendar.js'
 import './calendar.css'
+import { initPaymentPortal } from './payments.js'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -89,6 +90,18 @@ const calendarPortal = initCalendarPortal({
   esc,
   formatDate,
   formatTime,
+  showMessage
+})
+
+const paymentPortal = initPaymentPortal({
+  supabase,
+  root,
+  getUser: () => user,
+  getProfile: () => profile,
+  getPlayers: () => profile?.role === 'parent' ? linkedPlayers : players,
+  header,
+  backButton,
+  esc,
   showMessage
 })
 
@@ -2853,7 +2866,7 @@ async function render() {
         currentPage = 'home'
         root.innerHTML = homePage()
       } else {
-        root.innerHTML = placeholderPage('Payment', 'credit', 'Payment information will be available here.')
+        await paymentPortal.render()
       }
     } else if (currentPage === 'videos') {
       await videoPortal.renderVideos()
