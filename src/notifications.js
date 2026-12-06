@@ -4,6 +4,8 @@ export function initNotificationCenter({
   let pendingItems = []
   let announcements = []
   let unreadAnnouncements = []
+  let invoiceNotifications = []
+  let unreadInvoiceNotifications = []
   let readAnnouncementIds = new Set()
   let panelOpen = false
   let activeTab = 'current'
@@ -154,18 +156,39 @@ export function initNotificationCenter({
         ...a, isRead: readAnnouncementIds.has(a.id)
       }))
       unreadAnnouncements = announcements.filter(a => !a.isRead)
+
+      if (profile.role === 'parent') {
+        const { data: invoiceRows, error: invoiceNotificationError } = await supabase
+          .from('ga_user_notifications')
+          .select('id,notification_type,title,body,related_id,created_at,read_at')
+          .eq('notification_type', 'invoice_issued')
+          .order('created_at', { ascending: false })
+          .limit(50)
+        if (invoiceNotificationError) throw invoiceNotificationError
+        invoiceNotifications = (invoiceRows || []).map(row => ({
+          ...row,
+          kind: 'invoice',
+          isRead: Boolean(row.read_at)
+        }))
+        unreadInvoiceNotifications = invoiceNotifications.filter(row => !row.isRead)
+      } else {
+        invoiceNotifications = []
+        unreadInvoiceNotifications = []
+      }
       pendingItems = nextPending
     } catch (error) {
       console.error('Notifications could not be loaded:', error)
       pendingItems = []
       unreadAnnouncements = []
+      invoiceNotifications = []
+      unreadInvoiceNotifications = []
     }
 
     updateBell()
   }
 
   function updateBell() {
-    const count = pendingItems.length + unreadAnnouncements.length
+    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length
     const button = root.querySelector('.notification-bell')
     const badge = root.querySelector('.notification-count')
     if (button) button.setAttribute('aria-label', count
@@ -186,15 +209,194 @@ export function initNotificationCenter({
 
   function card(item, history = false) {
     const announcement = item.kind === 'announcement'
-    const meta = announcement
+    const invoice = item.kind === 'invoice'
+    const meta = announcement || invoice
       ? dateLabel((item.created_at || '').slice(0, 10))
       : item.meta
-    const status = announcement
+    const status = announcement || invoice
       ? (item.isRead
           ? '<span class="notification-status is-read">Read</span>'
           : '<span class="notification-status is-new">New</span>')
       : '<span class="notification-status is-pending">Pending</span>'
-    const action = announcement ? 'open-announcement' : 'open-pending'
+    const action = announcement ? 'open-announcement' : invoice ? 'open-invoice' : 'open-pending'
+    const iconClass = announcement ? 'announcement' : invoice ? 'invoice' : 'pending'
+    const iconText = announcement ? '!' : invoice ? '
+
+    return '<button type="button" class="notification-item" data-notification-action="' + action +
+      '" data-id="' + esc(item.id) + '">' +
+      '<span class="notification-item-icon ' + iconClass + '">' + iconText + '</span>' +
+      '<span class="notification-item-copy"><strong>' + esc(item.title) + '</strong>' +
+      '<span>' + esc(item.body) + '</span><small>' +
+      esc(category) +
+      (meta ? ' · ' + esc(meta) : '') + '</small></span>' +
+      (history ? status : '') + '</button>'
+  }
+
+  function currentItems() {
+    return pendingItems.map(p => ({ ...p, kind: 'pending' })).concat(
+      unreadAnnouncements.map(a => ({ ...a, kind: 'announcement' })),
+      unreadInvoiceNotifications.map(n => ({ ...n, kind: 'invoice' }))
+    )
+  }
+
+  function removeLayer() {
+    root.querySelectorAll('.notification-layer').forEach(el => el.remove())
+    panelOpen = false
+  }
+
+  function renderPanel() {
+    removeLayer()
+    panelOpen = true
+    const current = currentItems()
+    const historyItems = announcements.map(a => ({ ...a, kind: 'announcement' }))
+      .concat(invoiceNotifications.map(n => ({ ...n, kind: 'invoice' })))
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 60)
+    const history = historyItems.length
+      ? historyItems.map(item => card(item, true)).join('')
+      : '<div class="notification-empty">No notification history yet.</div>'
+    const active = current.length
+      ? current.map(item => card(item)).join('')
+      : '<div class="notification-empty">You are all caught up. No pending items or new announcements.</div>'
+
+    root.insertAdjacentHTML('beforeend',
+      '<div class="notification-layer notification-panel-layer">' +
+        '<button class="notification-backdrop" data-notification-action="close" aria-label="Close notifications"></button>' +
+        '<section class="notification-panel" role="dialog" aria-modal="true" aria-label="Notifications">' +
+          '<div class="notification-panel-heading"><div><span class="notification-eyebrow">GAULOIS AERION</span>' +
+            '<h2>Notifications</h2></div><button type="button" class="notification-close" data-notification-action="close" aria-label="Close">×</button></div>' +
+          '<div class="notification-tabs">' +
+            '<button type="button" class="' + (activeTab === 'current' ? 'active' : '') + '" data-notification-action="tab-current">Current</button>' +
+            '<button type="button" class="' + (activeTab === 'history' ? 'active' : '') + '" data-notification-action="tab-history">History</button>' +
+          '</div><div class="notification-list">' + (activeTab === 'history' ? history : active) + '</div>' +
+          '<div class="notification-panel-footer"><small>Invoice notifications remain in your history. Pending attendance items disappear once responses are submitted.</small></div>' +
+        '</section></div>'
+    )
+    updateBell()
+  }
+
+  function renderPopup() {
+    const items = currentItems()
+    if (!items.length) return
+    removeLayer()
+    root.insertAdjacentHTML('beforeend',
+      '<div class="notification-layer notification-popup-layer">' +
+        '<button class="notification-backdrop" data-notification-action="dismiss" aria-label="Dismiss notifications"></button>' +
+        '<section class="notification-popup" role="dialog" aria-modal="true" aria-labelledby="notification-popup-title">' +
+          '<div class="notification-popup-heading"><span class="notification-eyebrow">GAULOIS AERION</span>' +
+            '<h2 id="notification-popup-title">You have updates</h2><p>Here are the items that need your attention.</p></div>' +
+          '<div class="notification-list">' + items.map(item => card(item)).join('') + '</div>' +
+          '<div class="notification-popup-actions"><button type="button" class="notification-dismiss" data-notification-action="dismiss">Dismiss</button>' +
+            '<button type="button" class="notification-view-all" data-notification-action="view-all">View notifications</button></div>' +
+        '</section></div>'
+    )
+  }
+
+  async function markAnnouncementRead(id) {
+    const user = getUser()
+    if (!user || readAnnouncementIds.has(id)) return
+    const { error } = await supabase.from('announcement_reads').insert({
+      user_id: user.id,
+      announcement_id: id
+    })
+    if (error && error.code !== '23505') {
+      console.error('Announcement read status could not be saved:', error.message)
+    }
+    readAnnouncementIds.add(id)
+  }
+
+  async function markInvoiceRead(id) {
+    const user = getUser()
+    if (!user) return
+    const { error } = await supabase.from('ga_user_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .is('read_at', null)
+    if (error) throw error
+    invoiceNotifications = invoiceNotifications.map(item =>
+      item.id === id ? { ...item, isRead: true, read_at: new Date().toISOString() } : item
+    )
+    unreadInvoiceNotifications = invoiceNotifications.filter(item => !item.isRead)
+  }
+
+  async function handleAction(event) {
+    const target = event.target.closest('[data-notification-action]')
+    if (!target) return
+    const action = target.dataset.notificationAction
+
+    if (action === 'toggle') {
+      if (panelOpen) return removeLayer()
+      await loadNotifications()
+      activeTab = 'current'
+      renderPanel()
+    } else if (action === 'close' || action === 'dismiss') {
+      removeLayer()
+    } else if (action === 'tab-current' || action === 'tab-history') {
+      activeTab = action === 'tab-history' ? 'history' : 'current'
+      await loadNotifications()
+      renderPanel()
+    } else if (action === 'view-all') {
+      await loadNotifications()
+      activeTab = 'current'
+      renderPanel()
+    } else if (action === 'open-pending') {
+      removeLayer()
+      await navigate('attendance')
+    } else if (action === 'open-announcement') {
+      await markAnnouncementRead(target.dataset.id)
+      await loadNotifications()
+      removeLayer()
+      await navigate('announcements')
+    } else if (action === 'open-invoice') {
+      await markInvoiceRead(target.dataset.id)
+      await loadNotifications()
+      removeLayer()
+      await navigate('payments')
+    }
+  }
+
+  root.addEventListener('click', event => {
+    handleAction(event).catch(error => console.error('Notification action failed:', error))
+  })
+
+  async function onLogin() {
+    const user = getUser()
+    if (!user || !getProfile()) return
+    const key = sessionKey()
+    try {
+      if (key && sessionStorage.getItem(key)) return
+    } catch (error) {}
+
+    await loadNotifications()
+    try {
+      if (key) sessionStorage.setItem(key, 'shown')
+    } catch (error) {}
+
+    if (pendingItems.length || unreadAnnouncements.length || unreadInvoiceNotifications.length) renderPopup()
+  }
+
+  function onLogout() {
+    const key = sessionKey()
+    try {
+      if (key) sessionStorage.removeItem(key)
+    } catch (error) {}
+    removeLayer()
+    pendingItems = []
+    announcements = []
+    unreadAnnouncements = []
+    invoiceNotifications = []
+    unreadInvoiceNotifications = []
+    readAnnouncementIds = new Set()
+    updateBell()
+  }
+
+  return { headerButton, onLogin, onLogout, refresh: loadNotifications }
+}
+ : '✓'
+    const category = announcement
+      ? (item.age_group || 'All academy teams')
+      : invoice ? 'Payment · Invoice issued' : 'Action required'
 
     return '<button type="button" class="notification-item" data-notification-action="' + action +
       '" data-id="' + esc(item.id) + '">' +
