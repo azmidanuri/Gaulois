@@ -1909,6 +1909,16 @@ async function loadFixtures() {
   )
 }
 
+function sylCompetitionOptions(selectedId = '') {
+  return '<option value="">Not an SYL league fixture</option>' +
+    sylCompetitions.map(c => {
+      const label = c.age_group + ' · ' + c.division + ' · ' + c.season
+      return '<option value="' + esc(c.id) + '" ' +
+        (String(c.id) === String(selectedId || '') ? 'selected' : '') + '>' +
+        esc(label) + '</option>'
+    }).join('')
+}
+
 function fixtureForm(fixture = null) {
   const editing = Boolean(fixture)
   return `
@@ -1922,6 +1932,11 @@ function fixtureForm(fixture = null) {
         <div>
           <label>Competition</label>
           <input id="fixture-competition" value="${esc(fixture?.competition || '')}" placeholder="e.g. League / Cup">
+        </div>
+        <div class="form-span">
+          <label>SYL League Competition (optional)</label>
+          <select id="fixture-syl-competition">${sylCompetitionOptions(fixture?.syl_competition_id || '')}</select>
+          <small class="muted">Select an SYL competition to synchronise this match with League Centre. Leave unselected for friendlies and cup matches.</small>
         </div>
         <div>
           <label>Opponent</label>
@@ -1987,7 +2002,7 @@ function fixtureCard(f) {
     <article class="fixture-card">
       <div class="fixture-card-top">
         <span class="team-badge">${esc(f.age_group || 'Academy')}</span>
-        <span class="muted">${esc(f.competition || 'Fixture')}</span>
+        <span class="muted">${esc(f.competition || 'Fixture')}${f.syl_competition_id ? ' · SYL LINKED' : ''}</span>
       </div>
 
       <div class="fixture-teams">
@@ -2119,7 +2134,13 @@ async function createFixture(event) {
     venue: document.querySelector('#fixture-venue').value.trim() || null,
     home_score: homeRaw === '' ? null : Number(homeRaw),
     away_score: awayRaw === '' ? null : Number(awayRaw),
-    is_published: document.querySelector('#fixture-published').checked
+    is_published: document.querySelector('#fixture-published').checked,
+    syl_competition_id: document.querySelector('#fixture-syl-competition').value || null
+  }
+
+  if (payload.syl_competition_id && !payload.competition) {
+    const selectedCompetition = sylCompetitions.find(c => String(c.id) === String(payload.syl_competition_id))
+    if (selectedCompetition) payload.competition = selectedCompetition.division + ' · ' + selectedCompetition.season
   }
 
   if (!payload.opponent || !payload.fixture_date) {
