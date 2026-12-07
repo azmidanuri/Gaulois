@@ -36,6 +36,8 @@
 .ls-matches h3 { margin-bottom:13px; }
 .ls-match { display:flex; flex-direction:column; gap:7px; padding:13px 0; border-top:1px solid #edf0f5; }
 .ls-match-date,.ls-match-status { color:#8490a0; font-size:10px; }
+.ls-match-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+.ls-match-actions .ls-fixture-page-btn { padding:6px 10px; }
 .ls-match-teams { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; color:#263b59; font-size:12px; }
 .ls-match-teams strong:last-child { text-align:right; }
 .ls-match-teams b { white-space:nowrap; color:#102b50; font-size:15px; }

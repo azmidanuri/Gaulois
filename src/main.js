@@ -36,6 +36,7 @@ let selectedPlayer = null
 let selectedManagementTeam = null
 let isSigningUp = false
 let fixtures = []
+let sylCompetitions = []
 let fixtureUpcomingSort = 'date-asc'
 let fixtureResultsSort = 'date-desc'
 let fixtureSearch = ''
@@ -1893,13 +1894,29 @@ async function loadFixtures() {
 
   if (!canManage()) q = q.eq('is_published', true)
 
-  const { data, error } = await q
+  const [{ data, error }, competitionResult] = await Promise.all([
+    q,
+    supabase.from('syl_competitions').select('id, age_group, division, season, is_active')
+      .order('age_group').order('division').order('season', { ascending: false })
+  ])
   if (error) throw error
+  if (competitionResult.error) throw competitionResult.error
+  sylCompetitions = competitionResult.data || []
 
   const names = [...new Set(visiblePlayers().map(p => p.age_group))]
   fixtures = (data || []).filter(f =>
     profile.role === 'admin' || !f.age_group || names.includes(f.age_group)
   )
+}
+
+function sylCompetitionOptions(selectedId = '', ageGroup = '') {
+  return '<option value="">Not an SYL league fixture</option>' +
+    sylCompetitions.filter(c => (!ageGroup || String(c.age_group).toUpperCase() === String(ageGroup).toUpperCase()) && (c.is_active !== false || String(c.id) === String(selectedId || ''))).map(c => {
+      const label = c.age_group + ' · ' + c.division + ' · ' + c.season
+      return '<option value="' + esc(c.id) + '" ' +
+        (String(c.id) === String(selectedId || '') ? 'selected' : '') + (c.is_active === false ? ' disabled' : '') + '>' +
+        esc(label) + '</option>'
+    }).join('')
 }
 
 function fixtureForm(fixture = null) {
@@ -1915,6 +1932,11 @@ function fixtureForm(fixture = null) {
         <div>
           <label>Competition</label>
           <input id="fixture-competition" value="${esc(fixture?.competition || '')}" placeholder="e.g. League / Cup">
+        </div>
+        <div class="form-span">
+          <label>SYL League Competition (optional)</label>
+          <select id="fixture-syl-competition">${sylCompetitionOptions(fixture?.syl_competition_id || '', fixture?.age_group || 'U12')}</select>
+          <small class="muted">Select an SYL competition to synchronise this match with League Centre. Leave unselected for friendlies and cup matches.</small>
         </div>
         <div>
           <label>Opponent</label>
@@ -1980,7 +2002,7 @@ function fixtureCard(f) {
     <article class="fixture-card">
       <div class="fixture-card-top">
         <span class="team-badge">${esc(f.age_group || 'Academy')}</span>
-        <span class="muted">${esc(f.competition || 'Fixture')}</span>
+        <span class="muted">${esc(f.competition || 'Fixture')}${f.syl_competition_id ? ' · SYL LINKED' : ''}</span>
       </div>
 
       <div class="fixture-teams">
@@ -2112,7 +2134,13 @@ async function createFixture(event) {
     venue: document.querySelector('#fixture-venue').value.trim() || null,
     home_score: homeRaw === '' ? null : Number(homeRaw),
     away_score: awayRaw === '' ? null : Number(awayRaw),
-    is_published: document.querySelector('#fixture-published').checked
+    is_published: document.querySelector('#fixture-published').checked,
+    syl_competition_id: document.querySelector('#fixture-syl-competition').value || null
+  }
+
+  if (payload.syl_competition_id && !payload.competition) {
+    const selectedCompetition = sylCompetitions.find(c => String(c.id) === String(payload.syl_competition_id))
+    if (selectedCompetition) payload.competition = selectedCompetition.division + ' · ' + selectedCompetition.season
   }
 
   if (!payload.opponent || !payload.fixture_date) {
@@ -3014,6 +3042,13 @@ root.addEventListener('change', event => {
   if (sort.dataset.fixtureSort === 'upcoming') fixtureUpcomingSort = sort.value
   if (sort.dataset.fixtureSort === 'results') fixtureResultsSort = sort.value
   fixturesPage(false)
+})
+
+root.addEventListener('change', event => {
+  if (event.target.id !== 'fixture-team') return
+  const competitionSelect = document.querySelector('#fixture-syl-competition')
+  if (!competitionSelect) return
+  competitionSelect.innerHTML = sylCompetitionOptions('', event.target.value)
 })
 
 // FORM SUBMISSIONS
