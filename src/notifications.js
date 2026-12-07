@@ -265,7 +265,7 @@ export function initNotificationCenter({
       '<div class="notification-layer notification-panel-layer">' +
         '<button class="notification-backdrop" data-notification-action="close" aria-label="Close notifications"></button>' +
         '<section class="notification-panel" role="dialog" aria-modal="true" aria-label="Notifications">' +
-          '<div class="notification-panel-heading"><div><span class="notification-eyebrow">GAULOIS AERION</span>' +
+          '<div class="notification-panel-heading"><div><span class="notification-eyebrow">GAULOIS AERION ACADEMY</span>' +
             '<h2>Notifications</h2></div><button type="button" class="notification-close" data-notification-action="close" aria-label="Close">×</button></div>' +
           '<div class="notification-tabs">' +
             '<button type="button" class="' + (activeTab === 'current' ? 'active' : '') + '" data-notification-action="tab-current">Current</button>' +
@@ -285,7 +285,7 @@ export function initNotificationCenter({
       '<div class="notification-layer notification-popup-layer">' +
         '<button class="notification-backdrop" data-notification-action="dismiss" aria-label="Dismiss notifications"></button>' +
         '<section class="notification-popup" role="dialog" aria-modal="true" aria-labelledby="notification-popup-title">' +
-          '<div class="notification-popup-heading"><span class="notification-eyebrow">GAULOIS AERION</span>' +
+          '<div class="notification-popup-heading"><span class="notification-eyebrow">GAULOIS AERION ACADEMY</span>' +
             '<h2 id="notification-popup-title">You have updates</h2><p>Here are the items that need your attention.</p></div>' +
           '<div class="notification-list">' + items.map(item => card(item)).join('') + '</div>' +
           '<div class="notification-popup-actions"><button type="button" class="notification-dismiss" data-notification-action="dismiss">Dismiss</button>' +
