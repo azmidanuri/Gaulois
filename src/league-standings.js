@@ -197,9 +197,10 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   function standingsTable() {
     const rows = sortedStandings();
-    if (!rows.length) return '<div class="ls-empty"><strong>No standings entered yet</strong><span>Standings will appear here when staff add data or import a CSV.</span></div>';
+    if (!rows.length) return '<div class="ls-empty"><strong>No standings entered yet</strong><span>Add teams below or enter match results to populate the table.</span></div>';
     return '<div class="ls-table-scroll"><table class="ls-table"><thead><tr>' +
       '<th>Pos</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th>' +
+      (canManage() ? '<th>Team actions</th>' : '') +
       '</tr></thead><tbody>' + rows.map((r, i) => {
         const ga = /gaulois aerion/i.test(r.team_name);
         return '<tr class="' + (ga ? 'ls-gaulois-row' : '') + '">' +
@@ -207,8 +208,19 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
           '<td class="ls-team">' + esc(r.team_name) + (ga ? '<span class="ls-club-tag">GA</span>' : '') + '</td>' +
           '<td>' + num(r.played) + '</td><td>' + num(r.won) + '</td><td>' + num(r.drawn) + '</td><td>' + num(r.lost) + '</td>' +
           '<td>' + num(r.goals_for) + '</td><td>' + num(r.goals_against) + '</td><td>' + num(r.goal_difference) + '</td>' +
-          '<td class="ls-points">' + num(r.points) + '</td></tr>';
+          '<td class="ls-points">' + num(r.points) + '</td>' +
+          (canManage() ? '<td class="ls-team-actions"><button type="button" class="ls-fixture-page-btn" data-ls-rename-team="' + esc(r.team_name) + '">Rename</button><button type="button" class="ls-fixture-page-btn ls-team-remove" data-ls-remove-team="' + esc(r.team_name) + '">Remove</button></td>' : '') +
+          '</tr>';
       }).join('') + '</tbody></table></div>';
+  }
+
+  function teamManagementPanel() {
+    if (!canManage() || !selectedId) return '';
+    return '<details class="ls-admin-block ls-team-management" open><summary>Add or manage teams</summary>' +
+      '<p class="ls-help">Add a team to this competition, rename an existing team, or remove a team that has no fixtures/results. Match statistics remain calculated automatically.</p>' +
+      '<form id="ls-add-team-form" class="ls-form-grid">' +
+      '<label>New team name<input name="team_name" required maxlength="120" placeholder="Enter team name"></label>' +
+      '<button class="ls-primary" type="submit">Add team to table</button></form></details>';
   }
 
   function staffPanel() {
@@ -220,7 +232,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     return '<section class="ls-admin">' +
       '<div class="ls-admin-heading"><div><span class="ls-kicker">ADMIN TOOLS</span><h3>Manage SYL competitions</h3></div></div>' +
       createCompetitionForm() +
-      (c ? '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition. Matches involving Gaulois Aerion are also synchronised with Fixtures & Results.</p>' +
+      (c ? teamManagementPanel() +
+      '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition. Matches involving Gaulois Aerion are also synchronised with Fixtures & Results.</p>' +
       '<details class="ls-admin-block" open><summary>' + (editingMatch ? 'Edit fixture or result' : 'Add a fixture or result') + '</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
       '<label>Date<input name="match_date" type="date" required value="' + esc(editingMatch?.match_date || '') + '"></label>' +
@@ -337,6 +350,77 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     rootRefresh();
   }
 
+  async function addTeam(event) {
+    event.preventDefault();
+    if (!canManage() || !selectedId) return;
+    const data = new FormData(event.target);
+    const team_name = String(data.get('team_name') || '').trim();
+    if (!team_name) return showMessage('Enter a team name.');
+    if (standings.some(row => String(row.team_name).trim().toLowerCase() === team_name.toLowerCase())) {
+      return showMessage('That team is already in this competition.');
+    }
+    const { error } = await supabase.from('syl_standings').insert({ competition_id: selectedId, team_name });
+    if (error) return showMessage('Unable to add team: ' + error.message);
+    showMessage(team_name + ' added to the league table.');
+    await rootRefresh();
+  }
+
+  async function renameTeam(oldName) {
+    if (!canManage() || !selectedId || !oldName) return;
+    const nextName = window.prompt('Enter the new team name:', oldName);
+    if (nextName === null) return;
+    const newName = nextName.trim();
+    if (!newName) return showMessage('Team name cannot be blank.');
+    if (newName.toLowerCase() === oldName.trim().toLowerCase()) return;
+    if (standings.some(row => String(row.team_name).trim().toLowerCase() === newName.toLowerCase())) {
+      return showMessage('A team with that name already exists in this competition.');
+    }
+
+    const hasMatches = matches.some(match =>
+      String(match.home_team || '').trim().toLowerCase() === oldName.trim().toLowerCase() ||
+      String(match.away_team || '').trim().toLowerCase() === oldName.trim().toLowerCase()
+    );
+
+    if (hasMatches) {
+      const homeUpdate = await supabase.from('syl_matches').update({ home_team: newName })
+        .eq('competition_id', selectedId).eq('home_team', oldName);
+      if (homeUpdate.error) return showMessage('Unable to rename team in home fixtures: ' + homeUpdate.error.message);
+      const awayUpdate = await supabase.from('syl_matches').update({ away_team: newName })
+        .eq('competition_id', selectedId).eq('away_team', oldName);
+      if (awayUpdate.error) return showMessage('Unable to rename team in away fixtures: ' + awayUpdate.error.message);
+
+      // Match-result triggers create/recalculate the new team row. Remove the old
+      // row only after all fixture references have been changed successfully.
+      const { error } = await supabase.from('syl_standings').delete()
+        .eq('competition_id', selectedId).eq('team_name', oldName);
+      if (error) return showMessage('Fixtures were renamed, but the old table entry could not be removed: ' + error.message);
+    } else {
+      const { error } = await supabase.from('syl_standings').update({ team_name: newName })
+        .eq('competition_id', selectedId).eq('team_name', oldName);
+      if (error) return showMessage('Unable to rename team: ' + error.message);
+    }
+
+    showMessage('Team renamed to ' + newName + '.');
+    await rootRefresh();
+  }
+
+  async function removeTeam(teamName) {
+    if (!canManage() || !selectedId || !teamName) return;
+    const hasMatches = matches.some(match =>
+      String(match.home_team || '').trim().toLowerCase() === teamName.trim().toLowerCase() ||
+      String(match.away_team || '').trim().toLowerCase() === teamName.trim().toLowerCase()
+    );
+    if (hasMatches) {
+      return showMessage('This team has fixtures or results. Delete or edit those fixtures/results first; the team has not been removed.');
+    }
+    if (!window.confirm('Remove ' + teamName + ' from this competition table? This does not delete any other teams or competitions.')) return;
+    const { error } = await supabase.from('syl_standings').delete()
+      .eq('competition_id', selectedId).eq('team_name', teamName);
+    if (error) return showMessage('Unable to remove team: ' + error.message);
+    showMessage(teamName + ' removed from the competition table.');
+    await rootRefresh();
+  }
+
   async function saveStanding(event) {
     event.preventDefault();
     if (!canManage() || !selectedId) return;
@@ -441,6 +525,16 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       await rootRefresh();
       return;
     }
+    const renameTeamButton = event.target?.closest('[data-ls-rename-team]');
+    if (renameTeamButton) {
+      await renameTeam(renameTeamButton.dataset.lsRenameTeam);
+      return;
+    }
+    const removeTeamButton = event.target?.closest('[data-ls-remove-team]');
+    if (removeTeamButton) {
+      await removeTeam(removeTeamButton.dataset.lsRemoveTeam);
+      return;
+    }
     const deleteButton = event.target?.closest('[data-ls-delete-competition]');
     if (deleteButton) {
       await deleteCompetition();
@@ -464,10 +558,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   document.addEventListener('submit', async event => {
     const id = event.target?.id;
-    if (!['ls-competition-form','ls-standing-form','ls-csv-form','ls-match-form'].includes(id)) return;
+    if (!['ls-competition-form','ls-standing-form','ls-csv-form','ls-match-form','ls-add-team-form'].includes(id)) return;
     event.preventDefault();
     try {
       if (id === 'ls-competition-form') await saveCompetition(event);
+      else if (id === 'ls-add-team-form') await addTeam(event);
       else if (id === 'ls-standing-form') await saveStanding(event);
       else if (id === 'ls-csv-form') await importCsv(event);
       else if (id === 'ls-match-form') await saveMatch(event);
