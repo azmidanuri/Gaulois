@@ -1909,9 +1909,9 @@ async function loadFixtures() {
   )
 }
 
-function sylCompetitionOptions(selectedId = '') {
+function sylCompetitionOptions(selectedId = '', ageGroup = '') {
   return '<option value="">Not an SYL league fixture</option>' +
-    sylCompetitions.map(c => {
+    sylCompetitions.filter(c => !ageGroup || String(c.age_group).toUpperCase() === String(ageGroup).toUpperCase()).map(c => {
       const label = c.age_group + ' · ' + c.division + ' · ' + c.season
       return '<option value="' + esc(c.id) + '" ' +
         (String(c.id) === String(selectedId || '') ? 'selected' : '') + '>' +
@@ -1935,7 +1935,7 @@ function fixtureForm(fixture = null) {
         </div>
         <div class="form-span">
           <label>SYL League Competition (optional)</label>
-          <select id="fixture-syl-competition">${sylCompetitionOptions(fixture?.syl_competition_id || '')}</select>
+          <select id="fixture-syl-competition">${sylCompetitionOptions(fixture?.syl_competition_id || '', fixture?.age_group || 'U12')}</select>
           <small class="muted">Select an SYL competition to synchronise this match with League Centre. Leave unselected for friendlies and cup matches.</small>
         </div>
         <div>
@@ -3042,6 +3042,13 @@ root.addEventListener('change', event => {
   if (sort.dataset.fixtureSort === 'upcoming') fixtureUpcomingSort = sort.value
   if (sort.dataset.fixtureSort === 'results') fixtureResultsSort = sort.value
   fixturesPage(false)
+})
+
+root.addEventListener('change', event => {
+  if (event.target.id !== 'fixture-team') return
+  const competitionSelect = document.querySelector('#fixture-syl-competition')
+  if (!competitionSelect) return
+  competitionSelect.innerHTML = sylCompetitionOptions('', event.target.value)
 })
 
 // FORM SUBMISSIONS
