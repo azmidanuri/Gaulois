@@ -16,6 +16,9 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   const activeCompetition = () => competitions.find(c => String(c.id) === String(selectedId));
   const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
   const dateLabel = value => value ? formatDate(value) : 'Date not set';
+  const displayTeamName = value => /^gaulois aerion$/i.test(String(value || '').trim())
+    ? 'Gaulois Aerion Academy'
+    : String(value ?? '');
 
   function parseCsvLine(line) {
     const values = [];
@@ -205,7 +208,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         const ga = /gaulois aerion/i.test(r.team_name);
         return '<tr class="' + (ga ? 'ls-gaulois-row' : '') + '">' +
           '<td class="ls-position">' + (i + 1) + '</td>' +
-          '<td class="ls-team">' + esc(r.team_name) + (ga ? '<span class="ls-club-tag">GA</span>' : '') + '</td>' +
+          '<td class="ls-team">' + esc(displayTeamName(r.team_name)) + (ga ? '<span class="ls-club-tag">GA</span>' : '') + '</td>' +
           '<td>' + num(r.played) + '</td><td>' + num(r.won) + '</td><td>' + num(r.drawn) + '</td><td>' + num(r.lost) + '</td>' +
           '<td>' + num(r.goals_for) + '</td><td>' + num(r.goals_against) + '</td><td>' + num(r.goal_difference) + '</td>' +
           '<td class="ls-points">' + num(r.points) + '</td>' +
@@ -233,7 +236,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       '<div class="ls-admin-heading"><div><span class="ls-kicker">ADMIN TOOLS</span><h3>Manage SYL competitions</h3></div></div>' +
       createCompetitionForm() +
       (c ? teamManagementPanel() +
-      '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition. Matches involving Gaulois Aerion are also synchronised with Fixtures & Results.</p>' +
+      '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition. Matches involving Gaulois Aerion Academy are also synchronised with Fixtures & Results.</p>' +
       '<details class="ls-admin-block" open><summary>' + (editingMatch ? 'Edit fixture or result' : 'Add a fixture or result') + '</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
       '<label>Date<input name="match_date" type="date" required value="' + esc(editingMatch?.match_date || '') + '"></label>' +
@@ -259,11 +262,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       const complete = m.home_score !== null && m.home_score !== undefined &&
         m.away_score !== null && m.away_score !== undefined;
       return '<article class="ls-match"><div class="ls-match-date">' + esc(dateLabel(m.match_date)) + '</div>' +
-        '<div class="ls-match-teams"><strong>' + esc(m.home_team) + '</strong><b>' +
+        '<div class="ls-match-teams"><strong>' + esc(displayTeamName(m.home_team)) + '</strong><b>' +
         (complete ? num(m.home_score) + ' – ' + num(m.away_score) : 'vs') +
-        '</b><strong>' + esc(m.away_team) + '</strong></div>' +
+        '</b><strong>' + esc(displayTeamName(m.away_team)) + '</strong></div>' +
         '<span class="ls-match-status">' + (complete ? 'RESULT' : 'UPCOMING') + '</span>' +
-        (m.academy_fixture_id ? '<span class="ls-match-status">GA FIXTURE LINKED</span>' : '') +
+        (m.academy_fixture_id ? '<span class="ls-match-status">ACADEMY FIXTURE LINKED</span>' : '') +
         (canManage() ? '<div class="ls-match-actions"><button type="button" class="ls-fixture-page-btn" data-ls-edit-match="' + esc(m.id) + '">Edit</button>' +
           '<button type="button" class="ls-fixture-page-btn" data-ls-delete-match="' + esc(m.id) + '">Delete</button></div>' : '') +
         '</article>';
@@ -296,7 +299,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '</div></section>' +
         '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Sorted by points, then head-to-head results, then overall goal difference</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
-        '<div class="ls-footnote">Gaulois Aerion teams are highlighted. For teams level on points, recorded head-to-head results are applied before overall goal difference. Last updated: ' +
+        '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. For teams level on points, recorded head-to-head results are applied before overall goal difference. Last updated: ' +
         (standings.length ? esc(new Date(Math.max(...standings.map(r => new Date(r.updated_at || 0).getTime()).filter(Number.isFinite))).toLocaleDateString('en-SG')) : 'Not yet updated') +
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
