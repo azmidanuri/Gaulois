@@ -50,10 +50,10 @@ begin
 
   select * into v_comp
   from public.syl_competitions
-  where id = new.syl_competition_id and is_active = true;
+  where id = new.syl_competition_id;
 
   if not found then
-    raise exception 'The selected SYL competition is unavailable or inactive.';
+    raise exception 'The selected SYL competition is unavailable.';
   end if;
 
   if upper(trim(coalesce(new.age_group, ''))) <> upper(trim(v_comp.age_group)) then
