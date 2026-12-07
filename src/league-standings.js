@@ -6,6 +6,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   let standings = [];
   let matches = [];
   let fixturePage = 0;
+  let editingMatchId = '';
   const fixturePageSize = 5;
   let selectedId = '';
   let selectedAgeGroup = 'U8';
@@ -213,25 +214,30 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   function staffPanel() {
     if (!canManage()) return '';
     const c = activeCompetition();
+    const editingMatch = editingMatchId
+      ? matches.find(m => String(m.id) === String(editingMatchId))
+      : null;
     return '<section class="ls-admin">' +
       '<div class="ls-admin-heading"><div><span class="ls-kicker">ADMIN TOOLS</span><h3>Manage SYL competitions</h3></div></div>' +
       createCompetitionForm() +
-      (c ? '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition.</p>' +
-      '<details class="ls-admin-block" open><summary>Add a fixture or result</summary>' +
+      (c ? '<p class="ls-help">Add each fixture and enter its score when the match is completed. The portal automatically calculates Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points from all completed results in this competition. Matches involving Gaulois Aerion are also synchronised with Fixtures & Results.</p>' +
+      '<details class="ls-admin-block" open><summary>' + (editingMatch ? 'Edit fixture or result' : 'Add a fixture or result') + '</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
-      '<label>Date<input name="match_date" type="date" required></label>' +
-      '<label>Home team<input name="home_team" required placeholder="Home team name"></label>' +
-      '<label>Away team<input name="away_team" required placeholder="Away team name"></label>' +
-      '<label>Home score<input name="home_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
-      '<label>Away score<input name="away_score" type="number" min="0" placeholder="Leave blank if upcoming"></label>' +
-      '<button class="ls-primary ls-wide" type="submit">Save fixture / result</button></form></details>' +
+      '<label>Date<input name="match_date" type="date" required value="' + esc(editingMatch?.match_date || '') + '"></label>' +
+      '<label>Home team<input name="home_team" required placeholder="Home team name" value="' + esc(editingMatch?.home_team || '') + '"></label>' +
+      '<label>Away team<input name="away_team" required placeholder="Away team name" value="' + esc(editingMatch?.away_team || '') + '"></label>' +
+      '<label>Home score<input name="home_score" type="number" min="0" placeholder="Leave blank if upcoming" value="' + (editingMatch?.home_score ?? '') + '"></label>' +
+      '<label>Away score<input name="away_score" type="number" min="0" placeholder="Leave blank if upcoming" value="' + (editingMatch?.away_score ?? '') + '"></label>' +
+      '<button class="ls-primary ls-wide" type="submit">' + (editingMatch ? 'Save changes' : 'Save fixture / result') + '</button>' +
+      (editingMatch ? '<button class="ls-fixture-page-btn ls-wide" type="button" data-ls-cancel-match-edit>Cancel editing</button>' : '') +
+      '</form></details>' +
       '<p class="ls-help">Points system: 3 for a win, 1 for a draw, 0 for a loss. Enter all results for the season to produce a complete and accurate table.</p>' :
       '<div class="ls-empty"><strong>No competition created for ' + selectedAgeGroup + ' yet</strong><span>Create one above to begin adding fixtures, results and standings.</span></div>') +
       '</section>';
   }
 
   function matchesPanel() {
-    if (!matches.length) return '<div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div>';
+    if (!matches.length) return '<section class="ls-matches"><h3>Fixtures & results</h3><div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div></section>';
     const pageCount = Math.ceil(matches.length / fixturePageSize);
     fixturePage = Math.min(Math.max(fixturePage, 0), pageCount - 1);
     const start = fixturePage * fixturePageSize;
@@ -243,7 +249,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<div class="ls-match-teams"><strong>' + esc(m.home_team) + '</strong><b>' +
         (complete ? num(m.home_score) + ' – ' + num(m.away_score) : 'vs') +
         '</b><strong>' + esc(m.away_team) + '</strong></div>' +
-        '<span class="ls-match-status">' + (complete ? 'RESULT' : 'UPCOMING') + '</span></article>';
+        '<span class="ls-match-status">' + (complete ? 'RESULT' : 'UPCOMING') + '</span>' +
+        (m.academy_fixture_id ? '<span class="ls-match-status">GA FIXTURE LINKED</span>' : '') +
+        (canManage() ? '<div class="ls-match-actions"><button type="button" class="ls-fixture-page-btn" data-ls-edit-match="' + esc(m.id) + '">Edit</button>' +
+          '<button type="button" class="ls-fixture-page-btn" data-ls-delete-match="' + esc(m.id) + '">Delete</button></div>' : '') +
+        '</article>';
     }).join('');
     const pagination = pageCount > 1
       ? '<nav class="ls-fixture-pagination" aria-label="Fixture pages">' +
@@ -370,17 +380,27 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       home_team: String(data.get('home_team') || '').trim(),
       away_team: String(data.get('away_team') || '').trim(),
       home_score: homeRaw === '' ? null : Number(homeRaw),
-      away_score: awayRaw === '' ? null : Number(awayRaw),
-      created_by: (await supabase.auth.getUser()).data.user?.id
+      away_score: awayRaw === '' ? null : Number(awayRaw)
     };
+    if (!payload.home_team || !payload.away_team || payload.home_team.toLowerCase() === payload.away_team.toLowerCase()) {
+      return showMessage('Enter two different team names.');
+    }
     if (payload.home_score !== null && (!Number.isInteger(payload.home_score) || payload.home_score < 0 || !Number.isInteger(payload.away_score) || payload.away_score < 0)) {
       return showMessage('Scores must be whole numbers of zero or more.');
     }
-    const { error } = await supabase.from('syl_matches').insert(payload);
-    if (error) return showMessage('Unable to save fixture/result: ' + error.message);
+    let result;
+    if (editingMatchId) {
+      result = await supabase.from('syl_matches').update(payload).eq('id', editingMatchId).select('id');
+    } else {
+      payload.created_by = (await supabase.auth.getUser()).data.user?.id;
+      result = await supabase.from('syl_matches').insert(payload).select('id');
+    }
+    if (result.error) return showMessage('Unable to save fixture/result: ' + result.error.message);
+    if (!result.data?.length) return showMessage('No fixture/result was changed. Check your Supabase permissions.');
+    editingMatchId = '';
     fixturePage = 0;
-    showMessage('Fixture/result saved. The league table has been recalculated automatically.');
-    rootRefresh();
+    showMessage('Fixture/result saved. Linked Gaulois fixtures and league standings have been synchronised.');
+    await rootRefresh();
   }
 
   async function rootRefresh() {
@@ -392,6 +412,32 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const fixturePageButton = event.target?.closest('[data-ls-fixtures-page]');
     if (fixturePageButton && !fixturePageButton.disabled) {
       fixturePage = Number(fixturePageButton.dataset.lsFixturesPage);
+      await rootRefresh();
+      return;
+    }
+    const editMatchButton = event.target?.closest('[data-ls-edit-match]');
+    if (editMatchButton) {
+      if (!canManage()) return;
+      editingMatchId = editMatchButton.dataset.lsEditMatch;
+      await rootRefresh();
+      document.querySelector('#ls-match-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const cancelMatchButton = event.target?.closest('[data-ls-cancel-match-edit]');
+    if (cancelMatchButton) {
+      editingMatchId = '';
+      await rootRefresh();
+      return;
+    }
+    const deleteMatchButton = event.target?.closest('[data-ls-delete-match]');
+    if (deleteMatchButton) {
+      if (!canManage()) return;
+      const match = matches.find(m => String(m.id) === String(deleteMatchButton.dataset.lsDeleteMatch));
+      if (!match || !window.confirm('Delete this SYL fixture/result? A linked Gaulois fixture will remain in Fixtures & Results but will be unlinked from the league.')) return;
+      const { error } = await supabase.from('syl_matches').delete().eq('id', match.id).select('id');
+      if (error) return showMessage('Unable to delete fixture/result: ' + error.message);
+      if (String(editingMatchId) === String(match.id)) editingMatchId = '';
+      showMessage('League fixture/result deleted.');
       await rootRefresh();
       return;
     }
