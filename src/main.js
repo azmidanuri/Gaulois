@@ -557,7 +557,7 @@ async function changeFirstLoginPassword(newPassword) {
   currentPage = 'home'
   await render()
   await notificationCenter.onLogin()
-  showMessage('Your password has been updated. Welcome to the Gaulois Aerion Portal.')
+  showMessage('Your password has been updated. Welcome to the Gaulois Aerion Academy Portal.')
 }
 
 async function createParentAccount(name, email, password) {
