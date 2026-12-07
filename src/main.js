@@ -721,6 +721,7 @@ function homePage() {
           ['Fixtures & Results', 'trophy', 'fixtures', 'See upcoming matches and results'],
           ['Tournaments', 'calendar', 'tournaments', 'Confirm player availability'],
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
+          ['League Centre', 'trophy', 'league-standings', 'View SYL competitions, tables and results'],
           ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
           ['Videos', 'video', 'videos', 'Watch team footage'],
           ['Payments', 'credit-card', 'payment', 'View payment information for your linked players']
