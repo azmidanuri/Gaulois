@@ -1896,8 +1896,8 @@ async function loadFixtures() {
 
   const [{ data, error }, competitionResult] = await Promise.all([
     q,
-    supabase.from('syl_competitions').select('id, age_group, division, season')
-      .eq('is_active', true).order('age_group').order('division').order('season', { ascending: false })
+    supabase.from('syl_competitions').select('id, age_group, division, season, is_active')
+      .order('age_group').order('division').order('season', { ascending: false })
   ])
   if (error) throw error
   if (competitionResult.error) throw competitionResult.error
@@ -1911,10 +1911,10 @@ async function loadFixtures() {
 
 function sylCompetitionOptions(selectedId = '', ageGroup = '') {
   return '<option value="">Not an SYL league fixture</option>' +
-    sylCompetitions.filter(c => !ageGroup || String(c.age_group).toUpperCase() === String(ageGroup).toUpperCase()).map(c => {
+    sylCompetitions.filter(c => (!ageGroup || String(c.age_group).toUpperCase() === String(ageGroup).toUpperCase()) && (c.is_active !== false || String(c.id) === String(selectedId || ''))).map(c => {
       const label = c.age_group + ' · ' + c.division + ' · ' + c.season
       return '<option value="' + esc(c.id) + '" ' +
-        (String(c.id) === String(selectedId || '') ? 'selected' : '') + '>' +
+        (String(c.id) === String(selectedId || '') ? 'selected' : '') + (c.is_active === false ? ' disabled' : '') + '>' +
         esc(label) + '</option>'
     }).join('')
 }
