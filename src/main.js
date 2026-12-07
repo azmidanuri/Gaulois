@@ -148,6 +148,11 @@ function icon(name, size = 22) {
 
 // HELPERS
 
+function displayClubName(value) {
+  const name = String(value ?? '')
+  return /^gaulois aerion$/i.test(name.trim()) ? 'Gaulois Aerion Academy' : name
+}
+
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -552,7 +557,7 @@ async function changeFirstLoginPassword(newPassword) {
   currentPage = 'home'
   await render()
   await notificationCenter.onLogin()
-  showMessage('Your password has been updated. Welcome to the Gaulois Aerion Portal.')
+  showMessage('Your password has been updated. Welcome to the Gaulois Aerion Academy Portal.')
 }
 
 async function createParentAccount(name, email, password) {
@@ -636,7 +641,7 @@ function header() {
   return `
     <header class="topbar">
       <div class="brand">
-        <img src="/gaulois-logo.png" class="portal-logo" alt="Gaulois Aerion">
+        <img src="/gaulois-logo.png" class="portal-logo" alt="Gaulois Aerion Academy">
         <div>
           <div class="brand-name">Gaulois Aerion Academy</div>
           <small>${role === 'admin' ? 'Academy Administration' : role === 'coach' ? 'Coach Portal' : 'Parent & Player Portal'}</small>
@@ -2007,7 +2012,7 @@ function fixtureCard(f) {
 
       <div class="fixture-teams">
         <div class="fixture-side">
-          <strong>Gaulois Aerion</strong>
+          <strong>Gaulois Aerion Academy</strong>
           <small>${esc(f.home_away || 'Home')}</small>
         </div>
         ${score}
@@ -2365,7 +2370,7 @@ function renderSquadMatch(f, roster, isPast = false) {
                 ? '<span class="squad-status squad-status-past">COMPLETED</span>'
                 : '<span class="squad-status squad-status-upcoming">UPCOMING</span>'}
             </div>
-            <h3>Gaulois Aerion vs ${esc(f.opponent)}</h3>
+            <h3>Gaulois Aerion Academy vs ${esc(f.opponent)}</h3>
             <p class="muted">${formatDate(f.fixture_date)}</p>
             <small class="muted">
               ${f.kick_off ? icon('clock', 13) + ' ' + esc(formatTime(f.kick_off)) : ''}
