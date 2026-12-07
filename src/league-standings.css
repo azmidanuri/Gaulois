@@ -127,3 +127,12 @@
   .ls-fixture-pagination { align-items: flex-start; }
   .ls-fixture-page-actions { width: 100%; justify-content: space-between; }
 }
+
+
+/* Admin-only League Centre team management */
+.ls-table { min-width: 760px; }
+.ls-team-actions { min-width: 150px; white-space: nowrap; }
+.ls-team-actions .ls-fixture-page-btn { margin: 2px; padding: 6px 9px; }
+.ls-team-remove { border-color: #e2b9bd; color: #a83f49; }
+.ls-team-management { margin: 4px 0 14px; }
+.ls-team-management .ls-form-grid { align-items: end; }
