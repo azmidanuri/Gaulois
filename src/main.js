@@ -36,6 +36,7 @@ let selectedPlayer = null
 let selectedManagementTeam = null
 let isSigningUp = false
 let fixtures = []
+let sylCompetitions = []
 let fixtureUpcomingSort = 'date-asc'
 let fixtureResultsSort = 'date-desc'
 let fixtureSearch = ''
@@ -1893,8 +1894,14 @@ async function loadFixtures() {
 
   if (!canManage()) q = q.eq('is_published', true)
 
-  const { data, error } = await q
+  const [{ data, error }, competitionResult] = await Promise.all([
+    q,
+    supabase.from('syl_competitions').select('id, age_group, division, season')
+      .eq('is_active', true).order('age_group').order('division').order('season', { ascending: false })
+  ])
   if (error) throw error
+  if (competitionResult.error) throw competitionResult.error
+  sylCompetitions = competitionResult.data || []
 
   const names = [...new Set(visiblePlayers().map(p => p.age_group))]
   fixtures = (data || []).filter(f =>
