@@ -8,7 +8,7 @@ alter table public.fixtures
 
 alter table public.syl_matches
   add column if not exists academy_fixture_id uuid
-    references public.fixtures(id) on delete set null;
+    references public.fixtures(id) on delete cascade;
 
 create unique index if not exists syl_matches_academy_fixture_uidx
   on public.syl_matches(academy_fixture_id)
@@ -144,7 +144,7 @@ begin
     v_ga_away := lower(trim(new.away_team)) like 'gaulois aerion%';
 
     if v_ga_home = v_ga_away then
-      return new;
+      raise exception 'A linked SYL match must have Gaulois Aerion on exactly one side. Remove the academy link before changing both teams.';
     end if;
 
     if v_ga_home then
