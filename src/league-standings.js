@@ -310,13 +310,13 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     if (!competition) return;
     const label = competition.age_group + ' ' + competition.division + ' · ' + competition.season;
     const confirmed = window.confirm(
-      'Delete ' + label + '?\\n\\nThis permanently deletes the competition, its standings and all its fixtures/results. This cannot be undone.'
+      'Delete ' + label + '?\\n\\nThis permanently deletes the competition, its standings and its SYL fixtures/results. Linked Gaulois fixtures remain in Fixtures & Results but are unlinked. This cannot be undone.'
     );
     if (!confirmed) return;
     const { error } = await supabase.from('syl_competitions').delete().eq('id', selectedId);
     if (error) return showMessage('Unable to delete competition: ' + error.message);
     selectedId = '';
-    showMessage('Competition and its associated standings and fixtures/results have been deleted.');
+    showMessage('Competition, standings and SYL fixtures/results have been deleted. Any linked Gaulois fixtures remain in Fixtures & Results.');
     await rootRefresh();
   }
 
