@@ -3,7 +3,11 @@
 
 ALTER TABLE public.trial_applications
   ADD COLUMN IF NOT EXISTS waiver_accepted boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS waiver_accepted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS waiver_accepted_at timestamptz;
+
+-- Apply the server timestamp to new applications without backdating existing records.
+ALTER TABLE public.trial_applications
+  ALTER COLUMN waiver_accepted_at SET DEFAULT now();
   ADD COLUMN IF NOT EXISTS waiver_version text;
 
 COMMENT ON COLUMN public.trial_applications.waiver_accepted IS
