@@ -145,8 +145,32 @@ export function initTrialPortal({
                 <span>I confirm that I am the parent / legal guardian and consent to Gaulois Aerion Academy contacting me about this trial registration.</span>
               </label>
 
+
+              <section class="trial-waiver-section" aria-labelledby="trial-waiver-heading">
+                <h3 class="trial-form-heading" id="trial-waiver-heading">Waiver: Disclaimer, Release &amp; Discharge</h3>
+                <p class="trial-waiver-intro">Please read the full waiver in the box below before submitting your application.</p>
+                <div class="trial-waiver-frame">
+                  <div class="trial-waiver-scroll" tabindex="0" role="region" aria-label="Waiver terms. Scroll within this box to read all terms.">
+                    <h4>WAIVER: DISCLAIMER, RELEASE &amp; DISCHARGE</h4>
+                    <p>As the parent or legal guardian of the named participant, I acknowledge and agree to the following terms in consideration of Gaulois Aerion Academy enrolling my child in its activities:</p>
+                    <p>Gaulois Aerion Academy, led by staff and volunteers, will not be held liable for any damages, losses, or injuries the participant may sustain.</p>
+                    <p>I confirm that the participant is physically fit to engage in football training and matches. I accept all risks involved and will not hold Gaulois Aerion Academy, its staff, committee members, volunteers, and/or coaches responsible. The participant agrees to follow all rules and instructions given by the coaches or volunteers during activities.</p>
+                    <p>Recognising that football involves physical contact, I understand and accept that Gaulois Aerion Academy, its coaches, committee members and volunteers are not liable for any injuries incurred during participation.</p>
+                    <p>I release Gaulois Aerion Academy, its volunteers, committee members and coaches from any liability regarding property damage, loss, injuries, or death, whether or not resulting from negligence or recklessness on their part, occurring during ordinary activities.</p>
+                    <p>I consent to the use and sharing of my personal information by Gaulois Aerion Academy for the purposes of managing and organizing events and activities, addressing inquiries, and obtaining feedback. I agree to be contacted via email and phone.</p>
+                    <p>I grant permission for Gaulois Aerion Academy to capture photos and videos of the participant during training sessions and events for use on the academy’s website, social media, and other promotional materials.</p>
+                  </div>
+                  <div class="trial-waiver-scroll-hint"><span>Scroll inside this box to read the complete waiver</span>${icon('chevron', 15)}</div>
+                </div>
+                <label class="trial-waiver-acceptance" for="trial-waiver-accepted">
+                  <input type="checkbox" id="trial-waiver-accepted" name="waiver_accepted" value="on" required>
+                  <span>By checking this box, you agree that you have read and understood the above.</span>
+                </label>
+                <p class="trial-waiver-required-note">Required — you must accept the waiver before submitting your trial registration.</p>
+              </section>
+
               <button type="submit" class="primary-btn" id="trial-submit-btn">Submit Trial Registration</button>
-              <p class="trial-privacy-note">Your details will only be used by the academy to manage this trial enquiry.</p>
+              <p class="trial-privacy-note">Your information will be handled in accordance with the waiver above.</p>
             </form>
           </div>
           <div class="login-footer">GAULOIS AERION ACADEMY</div>
@@ -176,6 +200,7 @@ export function initTrialPortal({
               <div><span>Day</span><strong>${esc(application.trial_day)}</strong></div>
               <div><span>Time</span><strong>${readableTime(application.session_time)}</strong></div>
               <div><span>Application status</span><strong class="trial-status-text">Pending confirmation</strong></div>
+              <div><span>Waiver</span><strong>Accepted</strong></div>
             </section>
             <p class="trial-confirmation-note">Please wait for the academy to contact you before attending. Your registration is not yet a confirmed booking.</p>
             <button type="button" class="primary-btn" data-action="trial-return-login">Return to Login</button>
@@ -296,6 +321,11 @@ Gaulois Aerion Academy`
             <div><span>Email</span><strong><a href="mailto:${esc(selected.email)}">${esc(selected.email)}</a></strong></div>
           </div>
           <div class="trial-detail-note"><span>Additional information</span><p>${esc(selected.additional_info || 'None provided')}</p></div>
+          <div class="trial-detail-note">
+            <span>Waiver acceptance</span>
+            <p>${selected.waiver_accepted ? 'Accepted' : 'Not recorded'} · Version: ${esc(selected.waiver_version || 'Not recorded')}</p>
+            <p>${selected.waiver_accepted_at ? 'Accepted on ' + esc(new Date(selected.waiver_accepted_at).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', dateStyle: 'medium', timeStyle: 'short' })) + ' (Singapore time)' : 'No acceptance timestamp recorded'}</p>
+          </div>
         </section>
         <form id="trial-review-form" class="trial-detail-card">
           <input type="hidden" name="id" value="${esc(selected.id)}">
@@ -512,6 +542,10 @@ Gaulois Aerion Academy`
         showMessage('Please select the player’s gender, age group and preferred trial day.')
         return
       }
+      if (values.get('waiver_accepted') !== 'on') {
+        showMessage('Please read and accept the waiver before submitting your trial registration.')
+        return
+      }
       if (gender === 'Girls' && ageGroup === 'U17') {
         showMessage('Girls’ trial sessions are available up to U16.')
         return
@@ -531,7 +565,9 @@ Gaulois Aerion Academy`
         football_experience: values.get('football_experience'),
         previous_club: String(values.get('previous_club') || '').trim() || null,
         additional_info: String(values.get('additional_info') || '').trim() || null,
-        guardian_consent: values.get('guardian_consent') === 'on'
+        guardian_consent: values.get('guardian_consent') === 'on',
+        waiver_accepted: values.get('waiver_accepted') === 'on',
+        waiver_version: '2026-12-08-v1'
       }
       const { error } = await supabase.from('trial_applications').insert(payload)
       if (error) {

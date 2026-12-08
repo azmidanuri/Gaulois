@@ -1767,3 +1767,118 @@ details[open] .collapse-arrow .portal-icon {
     text-align: left;
   }
 }
+
+
+/* Trial registration waiver: contained, independently scrollable legal text */
+.trial-waiver-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e6ebf2;
+}
+.trial-waiver-intro {
+  margin: -5px 0 11px;
+  color: #718096;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.trial-waiver-frame {
+  overflow: hidden;
+  border: 1px solid #cfd9e6;
+  border-radius: 11px;
+  background: #f8fafd;
+}
+.trial-waiver-scroll {
+  height: 235px;
+  max-height: 38vh;
+  min-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 15px 16px;
+  color: #34445c;
+  font-size: 12px;
+  line-height: 1.7;
+  scrollbar-width: thin;
+  scrollbar-color: #8fa4bd #e8eef5;
+}
+.trial-waiver-scroll:focus-visible {
+  outline: 3px solid rgba(40, 119, 207, .22);
+  outline-offset: -3px;
+}
+.trial-waiver-scroll h4 {
+  margin: 0 0 12px;
+  color: #102b50;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+.trial-waiver-scroll p {
+  margin: 0 0 12px;
+}
+.trial-waiver-scroll p:last-child {
+  margin-bottom: 0;
+}
+.trial-waiver-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.trial-waiver-scroll::-webkit-scrollbar-track {
+  background: #e8eef5;
+}
+.trial-waiver-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid #e8eef5;
+  border-radius: 10px;
+  background: #8fa4bd;
+}
+.trial-waiver-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid #dce5ef;
+  background: #eef3f9;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 600;
+}
+.trial-waiver-scroll-hint svg {
+  flex: 0 0 auto;
+}
+.trial-waiver-acceptance {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 15px 0 0;
+  padding: 13px;
+  border: 1px solid #d8e2ee;
+  border-radius: 10px;
+  background: #fff;
+  color: #263b59;
+  font-size: 12px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.trial-waiver-acceptance input {
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  flex: 0 0 19px;
+  margin: 1px 0 0;
+  accent-color: #1764ad;
+}
+.trial-waiver-required-note {
+  margin: 7px 2px 0;
+  color: #78869a;
+  font-size: 10px;
+  line-height: 1.45;
+}
+@media (max-width: 600px) {
+  .trial-waiver-scroll {
+    height: 225px;
+    max-height: 36vh;
+    padding: 13px;
+  }
+  .trial-waiver-acceptance {
+    padding: 12px;
+  }
+}
