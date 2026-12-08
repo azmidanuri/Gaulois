@@ -1,19 +1,19 @@
 -- Record mandatory parent/guardian waiver acceptance for every new trial application.
--- Existing applications remain intact and are marked as having no recorded waiver acceptance.
+-- Existing applications remain intact and retain NULL acceptance timestamps.
 
 ALTER TABLE public.trial_applications
   ADD COLUMN IF NOT EXISTS waiver_accepted boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS waiver_accepted_at timestamptz;
+  ADD COLUMN IF NOT EXISTS waiver_accepted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS waiver_version text;
 
--- Apply the server timestamp to new applications without backdating existing records.
+-- New applications receive a database-generated timestamp. Existing rows remain NULL.
 ALTER TABLE public.trial_applications
   ALTER COLUMN waiver_accepted_at SET DEFAULT now();
-  ADD COLUMN IF NOT EXISTS waiver_version text;
 
 COMMENT ON COLUMN public.trial_applications.waiver_accepted IS
   'Whether the parent or legal guardian accepted the trial registration waiver.';
 COMMENT ON COLUMN public.trial_applications.waiver_accepted_at IS
-  'Timestamp supplied at the time the parent or legal guardian accepted the waiver.';
+  'Database timestamp recorded when the parent or legal guardian accepted the waiver.';
 COMMENT ON COLUMN public.trial_applications.waiver_version IS
   'Version identifier of the waiver text accepted by the parent or legal guardian.';
 
