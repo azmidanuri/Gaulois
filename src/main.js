@@ -9,6 +9,7 @@ import './notifications.css'
 import { initLeagueStandings } from './league-standings.js'
 import './league-standings.css'
 import { initTrialPortal } from './trials.js'
+import { initPlayerRegistration } from './player-registration.js'
 import { initCalendarPortal } from './calendar.js'
 import './calendar.css'
 import { initPaymentPortal } from './payments.js'
@@ -76,6 +77,14 @@ const trialPortal = initTrialPortal({
     await render()
   },
   rerender: () => render()
+})
+
+const playerRegistrationPortal = initPlayerRegistration({
+  supabase,
+  root,
+  navigate: async page => { currentPage = page; await render() },
+  isAdmin,
+  showMessage
 })
 
 const calendarPortal = initCalendarPortal({
@@ -379,6 +388,12 @@ function loginPage() {
                 <strong>Free Trial Session</strong>
                 <small>Register your child for a trial at Gaulois Aerion Academy</small>
               </span>
+              <span class="trial-login-arrow">${icon('arrow', 19)}</span>
+            </button>
+
+            <button type="button" class="trial-login-card npr-login-card" data-action="new-player-register">
+              <span class="trial-login-icon">${icon('users', 25)}</span>
+              <span class="trial-login-copy"><strong>New Player Registration</strong><small>Register your child as a new academy player</small></span>
               <span class="trial-login-arrow">${icon('arrow', 19)}</span>
             </button>
 
@@ -692,6 +707,7 @@ function homePage() {
         ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
         ['Attendance', 'calendar', 'attendance', 'Manage training and match availability'],
         ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
+        ['New Player Registrations', 'users', 'new-player-registrations', 'Review new player enrolment applications'],
         ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'],
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
         ['Player Profiles', 'users', 'profile', 'Browse player profiles'],
@@ -2829,6 +2845,10 @@ const leagueStandingsPortal = initLeagueStandings({
 // RENDERING
 
 async function render() {
+  if (!user && currentPage === 'new-player-register') {
+    root.innerHTML = playerRegistrationPortal.renderPublicPage()
+    return
+  }
   if (!user && currentPage === 'trial-register') {
     root.innerHTML = trialPortal.renderPublicPage()
     return
@@ -2857,6 +2877,9 @@ async function render() {
       } else {
         root.innerHTML = await parentManagementPage()
       }
+    } else if (currentPage === 'new-player-registrations') {
+      if (!isAdmin()) { currentPage = 'home'; root.innerHTML = homePage() }
+      else root.innerHTML = await playerRegistrationPortal.renderAdminPage()
     } else if (currentPage === 'trial-applications') {
       if (!canManage()) {
         currentPage = 'home'

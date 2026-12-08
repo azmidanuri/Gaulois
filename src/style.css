@@ -1882,3 +1882,17 @@ details[open] .collapse-arrow .portal-icon {
     padding: 12px;
   }
 }
+
+
+/* New player registration */
+.npr-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.npr-help{display:block;margin:-7px 0 12px;color:#718096;font-size:11px}
+.npr-fee-panel{display:flex;flex-direction:column;gap:7px;padding:16px;margin:10px 0 16px;border:1px solid #dce5ef;border-radius:11px;background:#f3f7fc}
+.npr-fee-panel small{color:#64748b;font-size:10px;line-height:1.5}
+.npr-fee-panel strong{color:#102b50;font-size:28px}
+.npr-fee-panel p{margin:0;color:#34445c;font-size:12px}
+.npr-package-prices{display:grid;gap:8px;margin:10px 0 16px}
+.npr-package-prices>div{display:flex;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid #dce4ef;border-radius:9px;font-size:12px}
+.npr-package-prices strong{color:#102b50;text-align:right}
+.npr-login-card{margin-top:10px}
+@media(max-width:600px){.npr-two-col{grid-template-columns:1fr}.npr-package-prices>div{align-items:flex-start;flex-direction:column;gap:4px}.npr-package-prices strong{text-align:left}}
