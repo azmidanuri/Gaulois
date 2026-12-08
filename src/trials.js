@@ -170,7 +170,7 @@ export function initTrialPortal({
               </section>
 
               <button type="submit" class="primary-btn" id="trial-submit-btn">Submit Trial Registration</button>
-              <p class="trial-privacy-note">Your details will only be used by the academy to manage this trial enquiry.</p>
+              <p class="trial-privacy-note">Your information will be handled in accordance with the waiver above.</p>
             </form>
           </div>
           <div class="login-footer">GAULOIS AERION ACADEMY</div>
@@ -567,7 +567,6 @@ Gaulois Aerion Academy`
         additional_info: String(values.get('additional_info') || '').trim() || null,
         guardian_consent: values.get('guardian_consent') === 'on',
         waiver_accepted: values.get('waiver_accepted') === 'on',
-        waiver_accepted_at: new Date().toISOString(),
         waiver_version: '2026-12-08-v1'
       }
       const { error } = await supabase.from('trial_applications').insert(payload)
