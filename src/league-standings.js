@@ -150,10 +150,18 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       });
 
       group.sort((a, b) => {
+        // Points are already tied within this group. Compare PPG next,
+        // without exposing it as a standings-table column.
+        const aPlayed = num(a.played);
+        const bPlayed = num(b.played);
+        const aPpg = aPlayed > 0 ? num(a.points) / aPlayed : 0;
+        const bPpg = bPlayed > 0 ? num(b.points) / bPlayed : 0;
+        const ppgDifference = bPpg - aPpg;
+        if (Math.abs(ppgDifference) > 1e-10) return ppgDifference;
+
         const ah = headToHead.get(a);
         const bh = headToHead.get(b);
-        // Only apply the head-to-head mini-table when there is a recorded
-        // completed match between teams in this points-tied group.
+        // Apply the head-to-head mini-table only after points and PPG are level.
         const hasHeadToHead = group.some(row => headToHead.get(row).played > 0);
         if (hasHeadToHead) {
           return bh.points - ah.points ||
@@ -297,9 +305,9 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span>' +
         (canManage() ? '<button type="button" class="ls-delete-competition" data-ls-delete-competition>Delete competition</button>' : '') +
         '</div></section>' +
-        '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Sorted by points, then head-to-head results, then overall goal difference</p></div>' +
+        '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Ranked by points, then points per game, then head-to-head</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
-        '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. For teams level on points, recorded head-to-head results are applied before overall goal difference. Last updated: ' +
+        '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. Teams level on points are ranked by points per game, then recorded head-to-head results. PPG is used only as a tie-breaker and is not displayed. Last updated: ' +
         (standings.length ? esc(new Date(Math.max(...standings.map(r => new Date(r.updated_at || 0).getTime()).filter(Number.isFinite))).toLocaleDateString('en-SG')) : 'Not yet updated') +
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
