@@ -1002,7 +1002,7 @@ async function savePlayerProfile() {
 
 // TEAM MANAGEMENT
 
-async function teamCoachAssignmentLabel(teamId) {
+function teamCoachAssignmentLabel(teamId) {
   const assignment = teamCoachAssignments.find(row => String(row.team_id) === String(teamId))
   const coach = coachAccounts.find(account => account.id === assignment?.coach_user_id)
   return coach ? (coach.full_name || coach.email || 'Coach') : 'Not linked to a coach account'
