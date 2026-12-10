@@ -104,80 +104,74 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   function sortedStandings() {
-    const byPoints = new Map();
+    const ppgFor = row => {
+      const played = num(row.played);
+      return played > 0 ? num(row.points) / played : 0;
+    };
+
+    // Build tie groups using the first two ranking criteria:
+    // PPG first, then actual points. H2H is considered only within
+    // groups tied on both criteria.
+    const tieKey = row => ppgFor(row).toFixed(10) + "|" + num(row.points);
+    const tieGroups = new Map();
     standings.forEach(row => {
-      const key = num(row.points);
-      if (!byPoints.has(key)) byPoints.set(key, []);
-      byPoints.get(key).push(row);
+      const key = tieKey(row);
+      if (!tieGroups.has(key)) tieGroups.set(key, []);
+      tieGroups.get(key).push(row);
     });
 
-    const groups = [...byPoints.entries()].sort((a, b) => b[0] - a[0]);
-    const ordered = [];
+    const h2hByRow = new Map();
+    tieGroups.forEach(group => {
+      const stats = new Map(group.map(row => [row, { points: 0, goalDifference: 0, played: 0 }]));
+      if (group.length > 1) {
+        const names = new Map(group.map(row => [String(row.team_name).trim().toLowerCase(), row]));
+        matches.forEach(match => {
+          if (match.home_score === null || match.home_score === undefined ||
+              match.away_score === null || match.away_score === undefined) return;
+          const home = names.get(String(match.home_team || '').trim().toLowerCase());
+          const away = names.get(String(match.away_team || '').trim().toLowerCase());
+          if (!home || !away || home === away) return;
 
-    groups.forEach(([, group]) => {
-      if (group.length === 1) {
-        ordered.push(group[0]);
-        return;
+          const homeScore = num(match.home_score);
+          const awayScore = num(match.away_score);
+          const homeStats = stats.get(home);
+          const awayStats = stats.get(away);
+          homeStats.played++;
+          awayStats.played++;
+          homeStats.goalDifference += homeScore - awayScore;
+          awayStats.goalDifference += awayScore - homeScore;
+          if (homeScore > awayScore) homeStats.points += 3;
+          else if (awayScore > homeScore) awayStats.points += 3;
+          else {
+            homeStats.points++;
+            awayStats.points++;
+          }
+        });
+      }
+      stats.forEach((value, row) => h2hByRow.set(row, value));
+    });
+
+    return [...standings].sort((a, b) => {
+      // Primary: points per game. Secondary: actual points.
+      const ppgDifference = ppgFor(b) - ppgFor(a);
+      if (Math.abs(ppgDifference) > 1e-10) return ppgDifference;
+
+      const pointsDifference = num(b.points) - num(a.points);
+      if (pointsDifference) return pointsDifference;
+
+      // Third: head-to-head mini-table, only when PPG and actual points tie.
+      const ah = h2hByRow.get(a);
+      const bh = h2hByRow.get(b);
+      if (ah?.played || bh?.played) {
+        const h2hDifference = bh.points - ah.points ||
+          bh.goalDifference - ah.goalDifference;
+        if (h2hDifference) return h2hDifference;
       }
 
-      // SYL uses head-to-head results before overall goal difference
-      // when teams finish level on points. For groups of 3+, use a
-      // mini-table of completed matches between the tied teams.
-      const names = new Map(group.map(row => [String(row.team_name).trim().toLowerCase(), row]));
-      const headToHead = new Map(group.map(row => [row, { points: 0, goalDifference: 0, played: 0 }]));
-
-      matches.forEach(match => {
-        if (match.home_score === null || match.home_score === undefined ||
-            match.away_score === null || match.away_score === undefined) return;
-        const home = names.get(String(match.home_team || '').trim().toLowerCase());
-        const away = names.get(String(match.away_team || '').trim().toLowerCase());
-        if (!home || !away || home === away) return;
-
-        const homeScore = num(match.home_score);
-        const awayScore = num(match.away_score);
-        const homeStats = headToHead.get(home);
-        const awayStats = headToHead.get(away);
-        homeStats.played++;
-        awayStats.played++;
-        homeStats.goalDifference += homeScore - awayScore;
-        awayStats.goalDifference += awayScore - homeScore;
-        if (homeScore > awayScore) homeStats.points += 3;
-        else if (awayScore > homeScore) awayStats.points += 3;
-        else {
-          homeStats.points++;
-          awayStats.points++;
-        }
-      });
-
-      group.sort((a, b) => {
-        // Points are already tied within this group. Compare PPG next,
-        // without exposing it as a standings-table column.
-        const aPlayed = num(a.played);
-        const bPlayed = num(b.played);
-        const aPpg = aPlayed > 0 ? num(a.points) / aPlayed : 0;
-        const bPpg = bPlayed > 0 ? num(b.points) / bPlayed : 0;
-        const ppgDifference = bPpg - aPpg;
-        if (Math.abs(ppgDifference) > 1e-10) return ppgDifference;
-
-        const ah = headToHead.get(a);
-        const bh = headToHead.get(b);
-        // Apply the head-to-head mini-table only after points and PPG are level.
-        const hasHeadToHead = group.some(row => headToHead.get(row).played > 0);
-        if (hasHeadToHead) {
-          return bh.points - ah.points ||
-            bh.goalDifference - ah.goalDifference ||
-            num(b.goal_difference) - num(a.goal_difference) ||
-            num(b.goals_for) - num(a.goals_for) ||
-            a.team_name.localeCompare(b.team_name);
-        }
-        return num(b.goal_difference) - num(a.goal_difference) ||
-          num(b.goals_for) - num(a.goals_for) ||
-          a.team_name.localeCompare(b.team_name);
-      });
-      ordered.push(...group);
+      return num(b.goal_difference) - num(a.goal_difference) ||
+        num(b.goals_for) - num(a.goals_for) ||
+        String(a.team_name).localeCompare(String(b.team_name));
     });
-
-    return ordered;
   }
 
   function competitionOptions() {
@@ -305,9 +299,9 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span>' +
         (canManage() ? '<button type="button" class="ls-delete-competition" data-ls-delete-competition>Delete competition</button>' : '') +
         '</div></section>' +
-        '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Ranked by points, then points per game, then head-to-head</p></div>' +
+        '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Ranked by points per game, then actual points, then head-to-head</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
-        '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. Teams level on points are ranked by points per game, then recorded head-to-head results. PPG is used only as a tie-breaker and is not displayed. Last updated: ' +
+        '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. Teams are ranked by points per game, then actual points. Recorded head-to-head results apply only when both are level. PPG is not displayed. Last updated: ' +
         (standings.length ? esc(new Date(Math.max(...standings.map(r => new Date(r.updated_at || 0).getTime()).filter(Number.isFinite))).toLocaleDateString('en-SG')) : 'Not yet updated') +
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
