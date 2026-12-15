@@ -2579,6 +2579,70 @@ async function parentManagementPage() {
   const playerNames = new Map(parentPlayers.map(player => [player.id, player.name || 'Player']));
   const playerTeams = new Map(parentPlayers.map(player => [player.id, player.age_group || 'Team not assigned']));
 
+  // Organise links as age group → player → linked parent accounts.
+  // Each parent-player relationship remains independently removable.
+  const groupedLinks = new Map();
+  links.forEach(link => {
+    const teamName = playerTeams.get(link.player_id) || 'Team not assigned';
+    if (!groupedLinks.has(teamName)) groupedLinks.set(teamName, new Map());
+    const teamPlayers = groupedLinks.get(teamName);
+    if (!teamPlayers.has(link.player_id)) teamPlayers.set(link.player_id, []);
+    teamPlayers.get(link.player_id).push(link);
+  });
+
+  const sortedTeams = [...groupedLinks.keys()].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  );
+  const groupedLinksHtml = sortedTeams.map(teamName => {
+    const teamPlayers = groupedLinks.get(teamName);
+    const playerIds = [...teamPlayers.keys()].sort((a, b) =>
+      (playerNames.get(a) || '').localeCompare(playerNames.get(b) || '', undefined, { sensitivity: 'base' })
+    );
+    const linkCount = [...teamPlayers.values()].reduce((total, playerLinks) => total + playerLinks.length, 0);
+    return `
+      <details class="parent-link-group">
+        <summary>
+          <span><strong>${esc(teamName)}</strong><small>${playerIds.length} player${playerIds.length === 1 ? '' : 's'} · ${linkCount} parent link${linkCount === 1 ? '' : 's'}</small></span>
+          <span class="muted">View links</span>
+        </summary>
+        <div class="parent-link-group-content">
+          ${playerIds.map(playerId => {
+            const playerLinks = teamPlayers.get(playerId).slice().sort((a, b) =>
+              (parentNames.get(a.parent_id) || '').localeCompare(parentNames.get(b.parent_id) || '', undefined, { sensitivity: 'base' })
+            );
+            const playerName = playerNames.get(playerId) || 'Player';
+            return `
+              <section class="parent-linked-player">
+                <div class="parent-linked-player-heading">
+                  <strong>${esc(playerName)}</strong>
+                  <small>${playerLinks.length} linked parent${playerLinks.length === 1 ? '' : 's'}</small>
+                </div>
+                <div class="staff-access-list">
+                  ${playerLinks.map(link => {
+                    const parentName = parentNames.get(link.parent_id) || 'Parent account';
+                    return `
+                      <article class="staff-access-row">
+                        <div class="staff-access-details">
+                          <strong>${esc(parentName)}</strong>
+                          <small>${esc(link.parent_email || '')}</small>
+                        </div>
+                        <button class="danger-btn" data-action="unlink-parent-player"
+                          data-parent-id="${esc(link.parent_id)}"
+                          data-player-id="${esc(link.player_id)}"
+                          data-parent-name="${esc(parentName)}"
+                          data-player-name="${esc(playerName)}">Unlink</button>
+                      </article>
+                    `;
+                  }).join('')}
+                </div>
+              </section>
+            `;
+          }).join('')}
+        </div>
+      </details>
+    `;
+  }).join('');
+
   return `
     ${header()}
     <main class="container">
@@ -2610,25 +2674,12 @@ async function parentManagementPage() {
         <div class="section-heading">
           <div>
             <h3>Existing Parent–Player Links</h3>
-            <p class="muted">Remove a link if a parent should no longer see that player.</p>
+            <p class="muted">Grouped by age group, then player. Expand a team to see each player's linked parent accounts.</p>
           </div>
         </div>
         ${links.length ? `
-          <div class="staff-access-list">
-            ${links.map(link => `
-              <article class="staff-access-row">
-                <div class="staff-access-details">
-                  <strong>${esc(parentNames.get(link.parent_id) || 'Parent account')}</strong>
-                  <small>${esc(link.parent_email || '')}</small>
-                  <span>${esc(playerNames.get(link.player_id) || 'Player')} · ${esc(playerTeams.get(link.player_id) || '')}</span>
-                </div>
-                <button class="danger-btn" data-action="unlink-parent-player"
-                  data-parent-id="${esc(link.parent_id)}"
-                  data-player-id="${esc(link.player_id)}"
-                  data-parent-name="${esc(parentNames.get(link.parent_id) || 'this parent')}"
-                  data-player-name="${esc(playerNames.get(link.player_id) || 'this player')}">Unlink</button>
-              </article>
-            `).join('')}
+          <div class="parent-link-groups">
+            ${groupedLinksHtml}
           </div>
         ` : '<div class="empty-state">No parent-player links have been created yet.</div>'}
       </section>
