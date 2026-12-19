@@ -50,10 +50,13 @@ select t.id, mapping.syl_team_name, mapping.syl_age_group
 from (values
   ('U8 RAIDERS', 'Gaulois Aerion Raiders', 'U8'),
   ('8B', 'Gaulois Aerion Warriors', 'U8'),
+  ('U8 WARRIORS', 'Gaulois Aerion Warriors', 'U8'),
   ('U9 CHARGERS', 'Gaulois Aerion Chargers', 'U9'),
   ('U9 RANGERS', 'Gaulois Aerion Rangers', 'U9')
 ) as mapping(academy_name, syl_team_name, syl_age_group)
 join public.teams t on upper(trim(t.name)) = mapping.academy_name
+where mapping.academy_name <> '8B'
+   or not exists (select 1 from public.teams renamed where upper(trim(renamed.name)) = 'U8 WARRIORS')
 on conflict (team_id) do update
 set syl_team_name = excluded.syl_team_name,
     syl_age_group = excluded.syl_age_group;
