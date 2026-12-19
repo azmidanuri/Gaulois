@@ -30,6 +30,7 @@ let players = []
 let linkedPlayers = []
 let squadRosterPlayers = []
 let teams = []
+let sylTeamLinks = []
 let currentPage = 'login'
 let loginType = null
 let selectedTeam = 'U12'
@@ -510,6 +511,13 @@ async function loadPlayers() {
 async function refreshPortalData() {
   await loadTeams()
   await loadPlayers()
+  const { data, error } = await supabase.from('academy_syl_team_links').select('team_id, syl_team_name, syl_age_group')
+  if (error) {
+    console.warn('SYL team links are unavailable until the team-link migration is applied:', error.message)
+    sylTeamLinks = []
+  } else {
+    sylTeamLinks = data || []
+  }
 }
 
 async function login(email, password) {
@@ -1072,7 +1080,8 @@ async function teamManagementPage() {
             <div class="management-item-info">
               <strong>${esc(team.name)}</strong>
               <small>${teamPlayerCount(team.name)} players · Coach: ${esc(team.coach_name || 'Not assigned')}</small>
-              ${isAdmin() ? '<small class="muted">Coach account: ' + esc(teamCoachAssignmentLabel(team.id)) + '</small><button class="secondary-btn" data-action="assign-team-coach" data-id="' + team.id + '">Assign Coach Account</button>' : ''}
+              ${(() => { const link = sylTeamLinks.find(item => String(item.team_id) === String(team.id)); return link ? '<small class="muted">League Centre: ' + esc(link.syl_team_name) + ' (' + esc(link.syl_age_group) + ')</small>' : (isAdmin() ? '<small class="muted">League Centre: Not linked</small>' : ''); })()}
+              ${isAdmin() ? '<button class="secondary-btn" data-action="link-syl-team" data-id="' + team.id + '">Link SYL Team</button><small class="muted">Coach account: ' + esc(teamCoachAssignmentLabel(team.id)) + '</small><button class="secondary-btn" data-action="assign-team-coach" data-id="' + team.id + '">Assign Coach Account</button>' : ''}
             </div>
             <div class="management-actions">
               <button class="view-btn" data-action="edit-team" data-id="${team.id}">${icon('edit', 15)} Edit</button>
@@ -1172,6 +1181,32 @@ async function assignTeamCoach(id) {
   }
 
   showMessage(coach ? coach.full_name + ' assigned to ' + team.name + '.' : 'Coach account unlinked from ' + team.name + '.')
+  await render()
+}
+
+async function linkSylTeam(id) {
+  if (!isAdmin()) return
+  const team = teams.find(item => String(item.id) === String(id))
+  if (!team) return showMessage('Team not found.')
+  const current = sylTeamLinks.find(item => String(item.team_id) === String(id))
+  const sylName = prompt('Exact team name as it appears in League Centre / SYL standings:', current?.syl_team_name || '')
+  if (sylName === null) return
+  if (!sylName.trim()) {
+    const { error } = await supabase.from('academy_syl_team_links').delete().eq('team_id', id)
+    if (error) return showMessage('Unable to remove SYL team link: ' + error.message)
+    sylTeamLinks = sylTeamLinks.filter(item => String(item.team_id) !== String(id))
+    showMessage('SYL team link removed from ' + team.name + '.')
+    return render()
+  }
+  const sylAgeGroup = sylAgeGroupForTeamName(team.name)
+  const { error } = await supabase.from('academy_syl_team_links').upsert({
+    team_id: id,
+    syl_team_name: sylName.trim(),
+    syl_age_group: sylAgeGroup
+  }, { onConflict: 'team_id' })
+  if (error) return showMessage('Unable to save SYL team link: ' + error.message)
+  await refreshPortalData()
+  showMessage(team.name + ' is now linked to ' + sylName.trim() + ' in League Centre.')
   await render()
 }
 
@@ -1930,9 +1965,15 @@ async function loadFixtures() {
   )
 }
 
+function sylAgeGroupForTeamName(teamName = '') {
+  const match = String(teamName).trim().match(/^(U\\d{1,2})\\b/i)
+  return match ? match[1].toUpperCase() : String(teamName).trim().toUpperCase()
+}
+
 function sylCompetitionOptions(selectedId = '', ageGroup = '') {
+  const sylAgeGroup = sylAgeGroupForTeamName(ageGroup)
   return '<option value="">Not an SYL league fixture</option>' +
-    sylCompetitions.filter(c => (!ageGroup || String(c.age_group).toUpperCase() === String(ageGroup).toUpperCase()) && (c.is_active !== false || String(c.id) === String(selectedId || ''))).map(c => {
+    sylCompetitions.filter(c => (!sylAgeGroup || String(c.age_group).toUpperCase() === sylAgeGroup) && (c.is_active !== false || String(c.id) === String(selectedId || ''))).map(c => {
       const label = c.age_group + ' · ' + c.division + ' · ' + c.season
       return '<option value="' + esc(c.id) + '" ' +
         (String(c.id) === String(selectedId || '') ? 'selected' : '') + (c.is_active === false ? ' disabled' : '') + '>' +
@@ -3046,6 +3087,8 @@ root.addEventListener('click', async event => {
       await savePlayerProfile()
     } else if (action === 'edit-team') {
       await editTeam(target.dataset.id)
+    } else if (action === 'link-syl-team') {
+      await linkSylTeam(target.dataset.id)
     } else if (action === 'assign-team-coach') {
       await assignTeamCoach(target.dataset.id)
     } else if (action === 'archive-team') {
