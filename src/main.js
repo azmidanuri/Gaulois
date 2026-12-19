@@ -511,12 +511,16 @@ async function loadPlayers() {
 async function refreshPortalData() {
   await loadTeams()
   await loadPlayers()
-  const { data, error } = await supabase.from('academy_syl_team_links').select('team_id, syl_team_name, syl_age_group')
-  if (error) {
-    console.warn('SYL team links are unavailable until the team-link migration is applied:', error.message)
+  if (!canManage()) {
     sylTeamLinks = []
   } else {
-    sylTeamLinks = data || []
+    const { data, error } = await supabase.from('academy_syl_team_links').select('team_id, syl_team_name, syl_age_group')
+    if (error) {
+      console.warn('SYL team links are unavailable until the team-link migration is applied:', error.message)
+      sylTeamLinks = []
+    } else {
+      sylTeamLinks = data || []
+    }
   }
 }
 
@@ -1966,8 +1970,10 @@ async function loadFixtures() {
 }
 
 function sylAgeGroupForTeamName(teamName = '') {
-  const match = String(teamName).trim().match(/^(U\\d{1,2})\\b/i)
-  return match ? match[1].toUpperCase() : String(teamName).trim().toUpperCase()
+  const normalized = String(teamName).trim().toUpperCase()
+  if (normalized === '8B') return 'U8'
+  const match = normalized.match(/^(U\d{1,2})\b/)
+  return match ? match[1] : normalized
 }
 
 function sylCompetitionOptions(selectedId = '', ageGroup = '') {
