@@ -93,6 +93,11 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     standings = [];
     matches = [];
     archivedRounds = [];
+    const archiveResult = await supabase.from('syl_competition_rounds')
+      .select('id, competition_id, round_label, round_order, archived_at, matches_snapshot, standings_snapshot, syl_competitions!inner(age_group, division, season)')
+      .not('archived_at', 'is', null).order('round_order', { ascending: false });
+    if (archiveResult.error) throw archiveResult.error;
+    archivedRounds = archiveResult.data || [];
     if (!selectedId) return;
     const [standingResult, matchResult] = await Promise.all([
       supabase.from('syl_standings').select('*').eq('competition_id', selectedId),
@@ -103,11 +108,6 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     if (matchResult.error) throw matchResult.error;
     standings = standingResult.data || [];
     matches = matchResult.data || [];
-    const archiveResult = await supabase.from('syl_competition_rounds')
-      .select('id, competition_id, round_label, round_order, archived_at, matches_snapshot, standings_snapshot, syl_competitions!inner(age_group, division, season)')
-      .not('archived_at', 'is', null).order('round_order', { ascending: false });
-    if (archiveResult.error) throw archiveResult.error;
-    archivedRounds = archiveResult.data || [];
   }
 
   function sortedStandings() {
@@ -346,10 +346,10 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
         '<div class="ls-footnote">Gaulois Aerion Academy teams are highlighted. Teams are ranked by points per game, then actual points. Recorded head-to-head results apply only when both are level. PPG is not displayed. Last updated: ' +
         (standings.length ? esc(new Date(Math.max(...standings.map(r => new Date(r.updated_at || 0).getTime()).filter(Number.isFinite))).toLocaleDateString('en-SG')) : 'Not yet updated') +
-        '</div></section>' + matchesPanel() + archivesPanel() +
+        '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
         '<div class="ls-empty"><strong>No competition configured for ' + selectedAgeGroup + '</strong><span>Administrators can create a competition from scratch. No teams or standings have been invented.</span></div>') +
-      staffPanel() + '</main>';
+      archivesPanel() + staffPanel() + '</main>';
   }
 
   async function render() {
