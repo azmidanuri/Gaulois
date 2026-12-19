@@ -63,8 +63,38 @@ begin
       standings_snapshot = coalesce((
         select jsonb_agg(to_jsonb(s) order by
           case when s.played > 0 then s.points::numeric / s.played else 0 end desc,
-          s.points desc, s.goal_difference desc, s.goals_for desc, s.team_name)
-        from public.syl_standings s where s.competition_id = new.competition_id
+          s.points desc,
+          coalesce(h.h2h_points, 0) desc,
+          coalesce(h.h2h_goal_difference, 0) desc,
+          s.goal_difference desc, s.goals_for desc, s.team_name)
+        from public.syl_standings s
+        left join lateral (
+          select
+            coalesce(sum(case
+              when (m.home_team = s.team_name and m.home_score > m.away_score)
+                or (m.away_team = s.team_name and m.away_score > m.home_score) then 3
+              when m.home_score = m.away_score then 1
+              else 0
+            end), 0) as h2h_points,
+            coalesce(sum(case
+              when m.home_team = s.team_name then m.home_score - m.away_score
+              else m.away_score - m.home_score
+            end), 0) as h2h_goal_difference
+          from public.syl_matches m
+          join public.syl_standings opponent
+            on opponent.competition_id = m.competition_id
+           and opponent.team_name = case
+             when m.home_team = s.team_name then m.away_team
+             else m.home_team
+           end
+          where m.competition_id = s.competition_id
+            and m.home_score is not null and m.away_score is not null
+            and opponent.team_name <> s.team_name
+            and opponent.points = s.points
+            and (case when opponent.played > 0 then opponent.points::numeric / opponent.played else 0 end)
+              = (case when s.played > 0 then s.points::numeric / s.played else 0 end)
+        ) h on true
+        where s.competition_id = new.competition_id
       ), '[]'::jsonb)
     where r.id = v_previous.id;
   end if;
