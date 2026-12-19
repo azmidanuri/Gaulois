@@ -50,7 +50,6 @@ select t.id, mapping.syl_team_name, mapping.syl_age_group
 from (values
   ('U8 RAIDERS', 'Gaulois Aerion Raiders', 'U8'),
   ('8B', 'Gaulois Aerion Warriors', 'U8'),
-  ('U8 WARRIORS', 'Gaulois Aerion Warriors', 'U8'),
   ('U9 CHARGERS', 'Gaulois Aerion Chargers', 'U9'),
   ('U9 RANGERS', 'Gaulois Aerion Rangers', 'U9')
 ) as mapping(academy_name, syl_team_name, syl_age_group)
@@ -189,7 +188,7 @@ begin
 
   -- Resolve a mapped academy team by its stable link row, not by its current
   -- academy display name. Legacy "Gaulois Aerion" rows remain supported.
-  select l.*, t.name into v_link, v_academy_team_name
+  select l, t.name into v_link, v_academy_team_name
   from public.academy_syl_team_links l
   join public.teams t on t.id = l.team_id
   where upper(trim(l.syl_age_group)) = upper(trim(v_comp.age_group))
