@@ -1896,3 +1896,44 @@ details[open] .collapse-arrow .portal-icon {
 .npr-package-prices strong{color:#102b50;text-align:right}
 .npr-login-card{margin-top:10px}
 @media(max-width:600px){.npr-two-col{grid-template-columns:1fr}.npr-package-prices>div{align-items:flex-start;flex-direction:column;gap:4px}.npr-package-prices strong{text-align:left}}
+
+
+/* Staff management role tabs and account actions */
+.staff-account-tabs {
+  display: flex;
+  gap: 9px;
+  margin: 16px 0;
+}
+.staff-account-tabs button {
+  flex: 1;
+  border: 1px solid var(--border, #dbe3ed);
+  background: #f7f9fc;
+  color: #34445b;
+}
+.staff-account-tabs button.active {
+  background: #172b49;
+  border-color: #172b49;
+  color: #fff;
+}
+.staff-access-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.staff-access-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.staff-current-account {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .staff-access-actions { width: 100%; }
+  .staff-access-actions button { width: 100%; }
+  .staff-access-summary { align-items: flex-start; flex-direction: column; }
+}
