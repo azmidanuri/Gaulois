@@ -2874,6 +2874,43 @@ async function manageStaffAccess(userId, action, name, role) {
   root.innerHTML = await staffAccountsPage()
 }
 
+async function createStaffAccount(event) {
+  event.preventDefault()
+  if (!isAdmin()) throw new Error('Only administrators can create staff accounts.')
+
+  const fullName = document.querySelector('#staff-full-name').value.trim()
+  const email = document.querySelector('#staff-email').value.trim().toLowerCase()
+  const role = document.querySelector('#staff-role').value
+  if (!fullName || !email || !['admin', 'coach'].includes(role)) {
+    throw new Error('Please complete all staff account details.')
+  }
+
+  const { data, error } = await supabase.functions.invoke('create-staff-user', {
+    body: { fullName, email, role }
+  })
+  if (error) throw new Error(error.message || 'The staff account could not be created.')
+  if (data?.error) throw new Error(data.error)
+  if (!data?.temporaryPassword) throw new Error('The account was created but no temporary password was returned. Check the Edge Function logs.')
+
+  root.innerHTML = `
+    ${header()}
+    <main class="container">
+      ${backButton()}
+      <div class="page-heading"><h2>Staff Account Created</h2><p class="muted">Share these login details with the new staff member through a secure channel.</p></div>
+      <section class="activity-card">
+        <p><strong>Name:</strong> ${esc(fullName)}</p>
+        <p><strong>Email:</strong> ${esc(email)}</p>
+        <p><strong>Role:</strong> ${role === 'admin' ? 'Administrator' : 'Coach'}</p>
+        <label>One-time temporary password</label>
+        <div class="temporary-password-value">${esc(data.temporaryPassword)}</div>
+        <button class="secondary-btn" data-action="copy-temp-password" data-password="${esc(data.temporaryPassword)}">Copy Temporary Password</button>
+        <p class="muted staff-account-note">This password is shown only once. The staff member must create a new password on first login.</p>
+        <button class="primary-btn" data-action="page" data-page="staff-accounts">Back to Staff Management</button>
+      </section>
+    </main>
+  `
+}
+
 // PLACEHOLDERS
 
 function placeholderPage(title, iconName, message) {
