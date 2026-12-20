@@ -48,6 +48,7 @@ let editingFixtureId = null
 let announcements = []
 let squadSelections = []
 let coachAccounts = []
+let staffAccountTab = 'coaches'
 let teamCoachAssignments = []
 let coachAssignedTeamNames = new Set()
 
@@ -2771,13 +2772,20 @@ async function staffAccountsPage() {
     return homePage()
   }
 
-  const { data, error } = await supabase.functions.invoke('create-staff-user', {
-    body: { action: 'list_coaches' }
-  })
-  if (error) throw new Error(error.message || 'Coach accounts could not be loaded.')
-  if (data?.error) throw new Error(data.error)
+  const [coachResult, adminResult] = await Promise.all([
+    supabase.functions.invoke('create-staff-user', { body: { action: 'list_coaches' } }),
+    supabase.functions.invoke('create-staff-user', { body: { action: 'list_admins' } })
+  ])
+  if (coachResult.error) throw new Error(coachResult.error.message || 'Coach accounts could not be loaded.')
+  if (adminResult.error) throw new Error(adminResult.error.message || 'Administrator accounts could not be loaded.')
+  if (coachResult.data?.error) throw new Error(coachResult.data.error)
+  if (adminResult.data?.error) throw new Error(adminResult.data.error)
 
-  const accounts = data?.accounts || []
+  const coaches = coachResult.data?.accounts || []
+  const admins = adminResult.data?.accounts || []
+  const accounts = staffAccountTab === 'admins' ? admins : coaches
+  const roleLabel = staffAccountTab === 'admins' ? 'Administrator' : 'Coach'
+  const activeCount = accounts.filter(account => account.is_active !== false).length
 
   return `
     ${header()}
@@ -2785,7 +2793,7 @@ async function staffAccountsPage() {
       ${backButton()}
       <div class="page-heading">
         <h2>Staff Account Management</h2>
-        <p class="muted">Create staff accounts and manage coach portal access.</p>
+        <p class="muted">Manage administrator and coach accounts and portal access.</p>
       </div>
       <section class="activity-card staff-account-card">
         <h3>${icon('plus', 19)} Create Staff Account</h3>
@@ -2807,85 +2815,63 @@ async function staffAccountsPage() {
       <section class="activity-card staff-access-card">
         <div class="section-heading">
           <div>
-            <h3>Coach Access Management</h3>
-            <p class="muted">Deactivate access without deleting the coach's records. Access can be restored later.</p>
+            <h3>Staff Access Management</h3>
+            <p class="muted">Deactivate access without deleting account records. Access can be restored later.</p>
           </div>
+        </div>
+        <div class="staff-account-tabs" role="tablist" aria-label="Staff account type">
+          <button type="button" class="secondary-btn ${staffAccountTab === 'admins' ? 'active' : ''}" role="tab" aria-selected="${staffAccountTab === 'admins'}" data-action="staff-tab" data-tab="admins">Admins (${admins.length})</button>
+          <button type="button" class="secondary-btn ${staffAccountTab === 'coaches' ? 'active' : ''}" role="tab" aria-selected="${staffAccountTab === 'coaches'}" data-action="staff-tab" data-tab="coaches">Coaches (${coaches.length})</button>
+        </div>
+        <div class="staff-access-summary">
+          <strong>${roleLabel} Accounts</strong>
+          <span class="muted">${activeCount} active · ${accounts.length - activeCount} inactive</span>
         </div>
         ${accounts.length ? `
           <div class="staff-access-list">
-            ${accounts.map(account => `
-              <article class="staff-access-row">
-                <div class="staff-access-details">
-                  <strong>${esc(account.full_name || 'Unnamed coach')}</strong>
-                  <small>${esc(account.email || 'Email unavailable')}</small>
-                  <span class="staff-access-status ${account.is_active === false ? 'is-inactive' : 'is-active'}">
-                    ${account.is_active === false ? 'ACCESS DEACTIVATED' : 'ACCESS ACTIVE'}
-                  </span>
-                </div>
-                ${account.is_active === false
-                  ? `<button class="secondary-btn" data-action="restore-coach" data-user-id="${esc(account.id)}" data-name="${esc(account.full_name || account.email || 'this coach')}">Restore Access</button>`
-                  : `<button class="danger-btn" data-action="deactivate-coach" data-user-id="${esc(account.id)}" data-name="${esc(account.full_name || account.email || 'this coach')}">Remove Access</button>`}
-              </article>
-            `).join('')}
+            ${accounts.map(account => {
+              const isCurrentUser = account.id === user?.id
+              const isInactive = account.is_active === false
+              const roleAction = staffAccountTab === 'admins' ? 'admin' : 'coach'
+              return `
+                <article class="staff-access-row">
+                  <div class="staff-access-details">
+                    <strong>${esc(account.full_name || (staffAccountTab === 'admins' ? 'Unnamed administrator' : 'Unnamed coach'))}${isCurrentUser ? ' (You)' : ''}</strong>
+                    <small>${esc(account.email || 'Email unavailable')}</small>
+                    <span class="staff-access-status ${isInactive ? 'is-inactive' : 'is-active'}">${isInactive ? 'ACCESS DEACTIVATED' : 'ACCESS ACTIVE'}</span>
+                  </div>
+                  <div class="staff-access-actions">
+                    ${isCurrentUser
+                      ? '<span class="muted staff-current-account">Current account</span>'
+                      : isInactive
+                        ? `<button class="secondary-btn" data-action="restore-${roleAction}" data-user-id="${esc(account.id)}" data-name="${esc(account.full_name || account.email || 'this staff member')}">Restore Access</button>`
+                        : `<button class="danger-btn" data-action="deactivate-${roleAction}" data-user-id="${esc(account.id)}" data-name="${esc(account.full_name || account.email || 'this staff member')}">Remove Access</button>`}
+                  </div>
+                </article>
+              `
+            }).join('')}
           </div>
-        ` : '<div class="empty-state">No coach accounts found.</div>'}
+        ` : `<div class="empty-state">No ${roleLabel.toLowerCase()} accounts found.</div>`}
       </section>
     </main>
   `
 }
 
-async function manageCoachAccess(userId, action, name) {
-  if (!isAdmin()) throw new Error('Only administrators can manage coach access.')
-  const verb = action === 'deactivate_coach' ? 'deactivate access for' : 'restore access for'
+async function manageStaffAccess(userId, action, name, role) {
+  if (!isAdmin()) throw new Error('Only administrators can manage staff access.')
+  const verb = action.startsWith('deactivate_') ? 'deactivate access for' : 'restore access for'
   if (!confirm(`Are you sure you want to ${verb} ${name}?`)) return
 
   const { data, error } = await supabase.functions.invoke('create-staff-user', {
     body: { action, targetUserId: userId }
   })
-  if (error) throw new Error(error.message || 'Coach access could not be updated.')
+  if (error) throw new Error(error.message || 'Staff access could not be updated.')
   if (data?.error) throw new Error(data.error)
 
-  showMessage(action === 'deactivate_coach'
-    ? 'Coach portal access has been deactivated.'
-    : 'Coach portal access has been restored.')
+  showMessage(action.startsWith('deactivate_')
+    ? `${role} portal access has been deactivated.`
+    : `${role} portal access has been restored.`)
   root.innerHTML = await staffAccountsPage()
-}
-
-async function createStaffAccount(event) {
-  event.preventDefault()
-  if (!isAdmin()) throw new Error('Only administrators can create staff accounts.')
-
-  const fullName = document.querySelector('#staff-full-name').value.trim()
-  const email = document.querySelector('#staff-email').value.trim().toLowerCase()
-  const role = document.querySelector('#staff-role').value
-  if (!fullName || !email || !['admin', 'coach'].includes(role)) {
-    throw new Error('Please complete all staff account details.')
-  }
-
-  const { data, error } = await supabase.functions.invoke('create-staff-user', {
-    body: { fullName, email, role }
-  })
-  if (error) throw new Error(error.message || 'The staff account could not be created.')
-  if (data?.error) throw new Error(data.error)
-  if (!data?.temporaryPassword) throw new Error('The account was created but no temporary password was returned. Check the Edge Function logs.')
-
-  root.innerHTML = `
-    ${header()}
-    <main class="container">
-      ${backButton()}
-      <div class="page-heading"><h2>Staff Account Created</h2><p class="muted">Share these login details with the new staff member through a secure channel.</p></div>
-      <section class="activity-card">
-        <p><strong>Name:</strong> ${esc(fullName)}</p>
-        <p><strong>Email:</strong> ${esc(email)}</p>
-        <p><strong>Role:</strong> ${role === 'admin' ? 'Administrator' : 'Coach'}</p>
-        <label>One-time temporary password</label>
-        <div class="temporary-password-value">${esc(data.temporaryPassword)}</div>
-        <button class="secondary-btn" data-action="copy-temp-password" data-password="${esc(data.temporaryPassword)}">Copy Temporary Password</button>
-        <p class="muted staff-account-note">This password is shown only once. The staff member must create a new password on first login.</p>
-        <button class="primary-btn" data-action="page" data-page="staff-accounts">Back to Staff Management</button>
-      </section>
-    </main>
-  `
 }
 
 // PLACEHOLDERS
@@ -3133,10 +3119,15 @@ root.addEventListener('click', async event => {
       await deleteAnnouncement(target.dataset.id, target.dataset.title)
     } else if (action === 'save-squad') {
       await saveSquad(target.dataset.fixture)
-    } else if (action === 'deactivate-coach') {
-      await manageCoachAccess(target.dataset.userId, 'deactivate_coach', target.dataset.name || 'this coach')
-    } else if (action === 'restore-coach') {
-      await manageCoachAccess(target.dataset.userId, 'restore_coach', target.dataset.name || 'this coach')
+    } else if (action === 'staff-tab') {
+      staffAccountTab = target.dataset.tab === 'admins' ? 'admins' : 'coaches'
+      root.innerHTML = await staffAccountsPage()
+    } else if (action === 'deactivate-coach' || action === 'restore-coach') {
+      const actionName = action === 'deactivate-coach' ? 'deactivate_coach' : 'restore_coach'
+      await manageStaffAccess(target.dataset.userId, actionName, target.dataset.name || 'this coach', 'Coach')
+    } else if (action === 'deactivate-admin' || action === 'restore-admin') {
+      const actionName = action === 'deactivate-admin' ? 'deactivate_admin' : 'restore_admin'
+      await manageStaffAccess(target.dataset.userId, actionName, target.dataset.name || 'this administrator', 'Administrator')
     } else if (action === 'unlink-parent-player') {
       await unlinkParentPlayer(target.dataset.parentId, target.dataset.playerId, target.dataset.parentName || 'this parent', target.dataset.playerName || 'this player')
     } else if (action === 'copy-temp-password') {
