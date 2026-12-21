@@ -4,6 +4,7 @@ import './portal-features.css'
 import { initTournamentPortal } from './tournament.js'
 import './tournament.css'
 import { initVideoPortal } from './videos.js'
+import { initMediaPortal } from './media.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
 import { initLeagueStandings } from './league-standings.js'
@@ -727,6 +728,7 @@ function homePage() {
         ['Squad Management', 'users', 'squad-management', 'Manage squad records'],
         ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
         ['Fixtures & Results', 'trophy', 'fixtures', 'Manage upcoming matches and results'],
+        ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
         ['Videos', 'video', 'videos', 'View and share team footage'],
         ['Parent Management', 'users', 'parent-management', 'Link parent accounts to players'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
@@ -748,6 +750,7 @@ function homePage() {
           ['Squad Management', 'users', 'squad-management', 'Manage squad records for assigned teams'],
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
           ['League Centre', 'trophy', 'league-standings', 'View competitions, tables and results'],
+          ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
           ['Videos', 'video', 'videos', 'View and share team footage']
         ]
       : [
@@ -758,6 +761,7 @@ function homePage() {
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
           ['League Centre', 'trophy', 'league-standings', 'View SYL competitions, tables and results'],
           ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
+          ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
           ['Videos', 'video', 'videos', 'Watch team footage'],
           ['Payments', 'credit-card', 'payment', 'View payment information for your linked players']
         ]
@@ -2092,6 +2096,7 @@ function fixtureCard(f) {
         ${f.venue ? `<span>${icon('pin', 15)} ${esc(f.venue)}</span>` : ''}
       </div>
 
+      ${/^U12\\b/i.test(f.age_group || '') ? `<div class="fixture-media-action"><button class="secondary-btn" data-action="match-media" data-id="${f.id}">View Match Photos</button></div>` : ''}
       ${canManage() ? `
         <div class="fixture-admin-actions">
           <button class="view-btn" data-action="edit-fixture" data-id="${f.id}">${icon('edit', 14)} Edit</button>
@@ -2955,6 +2960,17 @@ const videoPortal = initVideoPortal({
   showMessage
 })
 
+const mediaPortal = initMediaPortal({
+  supabase,
+  root,
+  getProfile: () => profile,
+  getVisiblePlayers: () => visiblePlayers(),
+  header,
+  backButton,
+  esc,
+  showMessage
+})
+
 const leagueStandingsPortal = initLeagueStandings({
   supabase,
   canManage: () => canManage() && profile?.role !== 'coach',
@@ -3048,6 +3064,8 @@ async function render() {
       } else {
         await paymentPortal.render()
       }
+    } else if (currentPage === 'media') {
+      await mediaPortal.render()
     } else if (currentPage === 'videos') {
       await videoPortal.renderVideos()
     } else {
@@ -3101,6 +3119,10 @@ root.addEventListener('click', async event => {
     } else if (action === 'page') {
       currentPage = target.dataset.page
       render()
+    } else if (action === 'match-media') {
+      mediaPortal.setFixture(target.dataset.id)
+      currentPage = 'media'
+      await render()
     } else if (action === 'team') {
       selectedTeam = target.dataset.team
       currentPage = 'roster'
