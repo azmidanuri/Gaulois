@@ -40,7 +40,7 @@ Migration: `supabase/migrations/20261221000100_u12_drive_media_pilot.sql`
 
 ## 4. Configure Edge Function secrets and deploy
 
-Set the secrets from a trusted terminal. Replace the folder ID with the ID of the private `U12/Matches` folder. The folder ID is the value between `/folders/` and any following query string in its Drive URL.
+Set the secrets from a trusted terminal. Replace the folder ID with the ID of the private `U12/Matches` folder.
 
 ```bash
 supabase secrets set \
@@ -62,10 +62,10 @@ Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to deployed Edg
 1. Sign in as an administrator.
 2. Open **Match Photos** or choose **View Match Photos** on a U12 fixture.
 3. Select the matching fixture.
-4. Paste the Google Drive folder ID for that match.
-5. Choose **Connect folder and sync photos**.
+4. Paste the full Google Drive match-folder URL.
+5. Choose **Sync photos**.
 
-The function checks that the selected folder is a direct child of the configured U12 Matches folder, then records image metadata against the existing fixture. It does not copy, move, rename or delete Drive files.
+The function extracts the folder ID and checks that the selected folder is a direct child of the configured U12 Matches folder. It records supported image metadata against the existing fixture. Newly synced images are **hidden from parents by default**; an admin reviews each image and chooses **Publish to parents**. The function does not copy, move, rename or delete Drive files.
 
 ## Access rules
 
