@@ -44,6 +44,30 @@ create policy "Admins manage media match folders"
   using (public.current_user_role() = 'admin')
   with check (public.current_user_role() = 'admin');
 
+create or replace function public.validate_media_match_folder_fixture()
+returns trigger language plpgsql
+security definer
+set search_path = public
+set row_security = off
+as $$
+begin
+  if not exists (
+    select 1 from public.fixtures f
+    where f.id = new.fixture_id and f.age_group = 'U12'
+  ) then
+    raise exception 'Match folders can only be linked to an existing U12 fixture.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists media_match_folders_validate_fixture on public.media_match_folders;
+create trigger media_match_folders_validate_fixture
+before insert or update of fixture_id on public.media_match_folders
+for each row execute function public.validate_media_match_folder_fixture();
+
+revoke all on function public.validate_media_match_folder_fixture() from public, anon;
+
 create or replace function public.media_can_view_asset(p_asset_id uuid)
 returns boolean
 language sql stable security definer
