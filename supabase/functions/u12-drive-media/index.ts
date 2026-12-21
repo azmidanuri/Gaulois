@@ -1,4 +1,4 @@
-// Secure Google Drive match-media listing, sync and image proxy.
+// Secure U12 Google Drive match-media sync and private image proxy.
 // Required secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 // GOOGLE_SERVICE_ACCOUNT_JSON, DRIVE_U12_MATCHES_FOLDER_ID, MEDIA_PROXY_SIGNING_SECRET.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -17,25 +17,50 @@ function b64url(value: string | Uint8Array) {
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
-function fromB64url(value: string) {
+function fromB64urlBytes(value: string) {
   const raw = value.replace(/-/g, "+").replace(/_/g, "/");
-  const bytes = Uint8Array.from(atob(raw + "=".repeat((4 - raw.length % 4) % 4)), c => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  return Uint8Array.from(atob(raw + "=".repeat((4 - raw.length % 4) % 4)), c => c.charCodeAt(0));
 }
-async function hmac(secret: string, value: string) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))));
+function fromB64url(value: string) {
+  return new TextDecoder().decode(fromB64urlBytes(value));
+}
+async function hmacKey(secret: string, usages: KeyUsage[]) {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, usages);
 }
 async function signPayload(payload: unknown, secret: string) {
   const body = b64url(JSON.stringify(payload));
-  return body + "." + await hmac(secret, body);
+  const key = await hmacKey(secret, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)));
+  return body + "." + b64url(signature);
 }
 async function verifyPayload(token: string, secret: string) {
-  const [body, signature] = token.split(".");
-  if (!body || !signature || await hmac(secret, body) !== signature) throw new Error("Image link is invalid.");
-  return JSON.parse(fromB64url(body));
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error("Image link is invalid.");
+  let signature: Uint8Array;
+  try { signature = fromB64urlBytes(parts[1]); } catch { throw new Error("Image link is invalid."); }
+  const key = await hmacKey(secret, ["verify"]);
+  const valid = await crypto.subtle.verify("HMAC", key, signature, new TextEncoder().encode(parts[0]));
+  if (!valid) throw new Error("Image link is invalid.");
+  let payload: any;
+  try { payload = JSON.parse(fromB64url(parts[0])); } catch { throw new Error("Image link is invalid."); }
+  if (!payload || typeof payload.uid !== "string" || typeof payload.asset !== "string" ||
+      !Number.isSafeInteger(payload.exp)) throw new Error("Image link is invalid.");
+  return payload;
+}
+function extractDriveFolderId(input: string) {
+  const value = input.trim();
+  if (/^[a-zA-Z0-9_-]{10,}$/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    if (url.hostname !== "drive.google.com" && url.hostname !== "docs.google.com") return "";
+    const match = url.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (match) return match[1];
+    if (url.searchParams.has("id")) return url.searchParams.get("id") || "";
+  } catch { /* Not a valid Drive URL. */ }
+  return "";
 }
 async function googleAccessToken(account: { client_email: string; private_key: string }) {
+  if (!account?.client_email || !account?.private_key) throw new Error("Google service account JSON is missing client_email or private_key.");
   const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
@@ -68,29 +93,31 @@ async function driveRequest(token: string, url: string) {
 }
 async function getProfile(admin: any, userId: string) {
   const { data, error } = await admin.from("profiles").select("role,is_active").eq("id", userId).maybeSingle();
-  if (error || !data || data.is_active === false) throw new Error("Your academy account is inactive or unavailable.");
+  if (error || !data || data.is_active !== true) throw new Error("Your academy account is inactive or unavailable.");
   return data;
 }
 async function canViewAsset(admin: any, userId: string, assetId: string) {
   const { data: asset, error } = await admin.from("media_assets")
-    .select("id,team_id,fixture_id,player_id,is_published,teams(name),fixtures(is_published)")
+    .select("id,team_id,fixture_id,player_id,is_published,teams(name,is_active),fixtures(is_published,age_group)")
     .eq("id", assetId).maybeSingle();
-  if (error || !asset) return false;
+  if (error || !asset || asset.teams?.name !== "U12" || asset.teams?.is_active !== true ||
+      asset.fixtures?.age_group !== "U12") return false;
   const profile = await getProfile(admin, userId);
   if (profile.role === "admin") return true;
   if (profile.role === "coach") {
-    const { data: team } = await admin.from("team_coaches").select("team_id")
+    const { data: team, error: teamError } = await admin.from("team_coaches").select("team_id")
       .eq("coach_user_id", userId).eq("team_id", asset.team_id).maybeSingle();
-    return Boolean(team);
+    return !teamError && Boolean(team);
   }
   if (profile.role !== "parent" || !asset.is_published || !asset.fixtures?.is_published) return false;
-  const { data: links } = await admin.from("parent_players").select("player_id").eq("parent_id", userId);
+  const { data: links, error: linksError } = await admin.from("parent_players").select("player_id").eq("parent_id", userId);
+  if (linksError) return false;
   const ids = (links || []).map((x: any) => x.player_id);
   if (!ids.length) return false;
-  let playersQuery = admin.from("players").select("id").in("id", ids).eq("age_group", asset.teams?.name);
+  let playersQuery = admin.from("players").select("id").in("id", ids).eq("age_group", "U12");
   if (asset.player_id) playersQuery = playersQuery.eq("id", asset.player_id);
-  const { data: linked } = await playersQuery.limit(1);
-  return Boolean(linked?.length);
+  const { data: linked, error: playersError } = await playersQuery.limit(1);
+  return !playersError && Boolean(linked?.length);
 }
 async function listDriveImages(token: string, folderId: string) {
   const files: any[] = [];
@@ -112,11 +139,13 @@ async function listDriveImages(token: string, folderId: string) {
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  if (request.method !== "POST" && request.method !== "GET") return json({ error: "Method not allowed." }, 405);
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const signingSecret = Deno.env.get("MEDIA_PROXY_SIGNING_SECRET") || "";
   const accountRaw = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON") || "";
   const matchesRoot = Deno.env.get("DRIVE_U12_MATCHES_FOLDER_ID") || "";
+  if (!supabaseUrl || !serviceKey) return json({ error: "Supabase function configuration is incomplete." }, 500);
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
   try {
@@ -125,18 +154,21 @@ Deno.serve(async (request) => {
     const action = url.searchParams.get("action") || body.action || (request.method === "POST" ? "sync" : "");
     if (action === "image") {
       if (!signingSecret || !accountRaw) throw new Error("Media image proxy is not configured.");
-      const signed = await verifyPayload(url.searchParams.get("token") || "", signingSecret);
-      if (!signed.uid || !signed.asset || signed.exp < Math.floor(Date.now() / 1000)) {
-        return new Response("Image link expired.", { status: 401 });
+      let signed: any;
+      try { signed = await verifyPayload(url.searchParams.get("token") || "", signingSecret); }
+      catch { return new Response("Image link is invalid.", { status: 401, headers: cors }); }
+      if (signed.exp <= Math.floor(Date.now() / 1000)) {
+        return new Response("Image link expired.", { status: 401, headers: cors });
       }
-      if (!await canViewAsset(admin, signed.uid, signed.asset)) return new Response("Not authorised.", { status: 403 });
+      if (!await canViewAsset(admin, signed.uid, signed.asset)) return new Response("Not authorised.", { status: 403, headers: cors });
       const { data: asset, error } = await admin.from("media_assets")
         .select("drive_file_id,mime_type,title").eq("id", signed.asset).maybeSingle();
-      if (error || !asset) return new Response("Image not found.", { status: 404 });
+      if (error || !asset) return new Response("Image not found.", { status: 404, headers: cors });
       const googleToken = await googleAccessToken(JSON.parse(accountRaw));
       const imageResponse = await driveRequest(googleToken,
         "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(asset.drive_file_id) + "?alt=media");
       const headers = new Headers({
+        ...cors,
         "Content-Type": asset.mime_type || imageResponse.headers.get("Content-Type") || "application/octet-stream",
         "Cache-Control": "private, max-age=60",
         "X-Content-Type-Options": "nosniff",
@@ -153,7 +185,6 @@ Deno.serve(async (request) => {
     const userId = authData.user.id;
     const profile = await getProfile(admin, userId);
 
-    
     if (action === "image-token") {
       if (!signingSecret) throw new Error("Image proxy signing secret is not configured.");
       const assetId = String(body.asset_id || "");
@@ -166,12 +197,13 @@ Deno.serve(async (request) => {
     if (profile.role !== "admin") return json({ error: "Only administrators can connect a match folder." }, 403);
     if (!accountRaw || !matchesRoot) throw new Error("Google Drive is not configured. Add the service account and U12 Matches root folder secrets first.");
     const fixtureId = String(body.fixture_id || "");
-    const folderId = String(body.drive_folder_id || "").trim();
-    if (!fixtureId || !folderId) return json({ error: "Choose a match and enter its Google Drive folder ID." }, 400);
+    const folderInput = String(body.drive_folder_url || body.drive_folder_id || "");
+    const folderId = extractDriveFolderId(folderInput);
+    if (!fixtureId || !folderId) return json({ error: "Choose a U12 match and paste a valid Google Drive folder link." }, 400);
 
     const { data: fixture, error: fixtureError } = await admin.from("fixtures")
       .select("id,age_group,is_published,fixture_date,opponent").eq("id", fixtureId).maybeSingle();
-    if (fixtureError || !fixture || !/^U12\b/i.test(fixture.age_group || "")) {
+    if (fixtureError || !fixture || fixture.age_group !== "U12") {
       return json({ error: "Only an existing U12 fixture can have a match gallery." }, 400);
     }
 
@@ -185,7 +217,7 @@ Deno.serve(async (request) => {
     }
 
     const { data: team, error: teamError } = await admin.from("teams")
-      .select("id").eq("name", fixture.age_group).eq("is_active", true).maybeSingle();
+      .select("id").eq("name", "U12").eq("is_active", true).maybeSingle();
     if (teamError || !team) return json({ error: "The active U12 team record could not be found." }, 400);
 
     const { error: mappingError } = await admin.from("media_match_folders").upsert({
@@ -195,18 +227,23 @@ Deno.serve(async (request) => {
 
     const files = (await listDriveImages(googleToken, folderId)).filter((file: any) =>
       ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.mimeType) &&
-      (!file.size || Number(file.size) <= 25 * 1024 * 1024)
+      file.size && Number(file.size) <= 25 * 1024 * 1024
     );
     let added = 0, existing = 0;
     for (const file of files) {
-      const { data: old } = await admin.from("media_assets").select("id")
+      const { data: old, error: oldError } = await admin.from("media_assets").select("id,fixture_id")
         .eq("drive_file_id", file.id).maybeSingle();
-      if (old) { existing++; continue; }
+      if (oldError) throw oldError;
+      if (old) {
+        if (old.fixture_id !== fixture.id) throw new Error("A Drive image is already linked to a different fixture. Remove its old gallery entry before reusing it.");
+        existing++;
+        continue;
+      }
       const { error: insertError } = await admin.from("media_assets").insert({
         team_id: team.id, fixture_id: fixture.id, player_id: null,
         drive_file_id: file.id, drive_file_name: file.name,
         title: String(file.name || "Match photo").replace(/\.[^.]+$/, ""),
-        mime_type: file.mimeType || "image/jpeg", is_published: true, imported_by: userId,
+        mime_type: file.mimeType, is_published: false, imported_by: userId,
         recorded_on: file.imageMediaMetadata?.time
           ? new Date(file.imageMediaMetadata.time).toISOString().slice(0, 10)
           : file.createdTime ? new Date(file.createdTime).toISOString().slice(0, 10) : fixture.fixture_date,
@@ -214,9 +251,9 @@ Deno.serve(async (request) => {
       if (insertError) throw insertError;
       added++;
     }
-    return json({ message: "Match folder connected.", scanned: files.length, added, existing, folder_name: folder.name });
+    return json({ message: "Match folder synced. New images are hidden until published.", scanned: files.length, added, existing, folder_name: folder.name });
   } catch (error) {
     console.error("u12-drive-media:", error);
-    return json({ error: error.message || "Media request failed." }, 500);
+    return json({ error: error?.message || "Media request failed." }, 500);
   }
 });
