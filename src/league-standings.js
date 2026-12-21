@@ -5,6 +5,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   let competitions = [];
   let standings = [];
   let matches = [];
+  let archivedRounds = [];
   let fixturePage = 0;
   let editingMatchId = '';
   const fixturePageSize = 5;
@@ -91,6 +92,12 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     }
     standings = [];
     matches = [];
+    archivedRounds = [];
+    const archiveResult = await supabase.from('syl_competition_rounds')
+      .select('id, competition_id, round_label, round_order, archived_at, matches_snapshot, standings_snapshot, syl_competitions!inner(age_group, division, season)')
+      .not('archived_at', 'is', null).order('round_order', { ascending: false });
+    if (archiveResult.error) throw archiveResult.error;
+    archivedRounds = archiveResult.data || [];
     if (!selectedId) return;
     const [standingResult, matchResult] = await Promise.all([
       supabase.from('syl_standings').select('*').eq('competition_id', selectedId),
@@ -242,6 +249,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       '<details class="ls-admin-block" open><summary>' + (editingMatch ? 'Edit fixture or result' : 'Add a fixture or result') + '</summary>' +
       '<form id="ls-match-form" class="ls-form-grid">' +
       '<label>Date<input name="match_date" type="date" required value="' + esc(editingMatch?.match_date || '') + '"></label>' +
+      '<label>Round / Matchday<input name="round_label" required maxlength="80" placeholder="e.g. Round 1" value="' + esc(editingMatch?.round_label || '') + '"></label>' +
       '<label>Home team<input name="home_team" required placeholder="Home team name" value="' + esc(editingMatch?.home_team || '') + '"></label>' +
       '<label>Away team<input name="away_team" required placeholder="Away team name" value="' + esc(editingMatch?.away_team || '') + '"></label>' +
       '<label>Home score<input name="home_score" type="number" min="0" placeholder="Leave blank if upcoming" value="' + (editingMatch?.home_score ?? '') + '"></label>' +
@@ -263,7 +271,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const fixtureRows = visibleMatches.map(m => {
       const complete = m.home_score !== null && m.home_score !== undefined &&
         m.away_score !== null && m.away_score !== undefined;
-      return '<article class="ls-match"><div class="ls-match-date">' + esc(dateLabel(m.match_date)) + '</div>' +
+      return '<article class="ls-match"><div class="ls-match-date">' + esc(dateLabel(m.match_date)) + (m.round_label ? ' · ' + esc(m.round_label) : '') + '</div>' +
         '<div class="ls-match-teams"><strong>' + esc(displayTeamName(m.home_team)) + '</strong><b>' +
         (complete ? num(m.home_score) + ' – ' + num(m.away_score) : 'vs') +
         '</b><strong>' + esc(displayTeamName(m.away_team)) + '</strong></div>' +
@@ -283,6 +291,41 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '</div></nav>'
       : '';
     return '<section class="ls-matches"><h3>Fixtures & results</h3>' + fixtureRows + pagination + '</section>';
+  }
+
+
+  function archivesPanel() {
+    const rows = archivedRounds.filter(row => row.syl_competitions);
+    if (!rows.length) return '<section class="ls-archives"><h3>Results Archive</h3><div class="ls-empty ls-empty-compact">No rounds archived yet. Saving the first fixture for a new round automatically archives the previous round and its league table.</div></section>';
+    const years = [...new Set(rows.map(row => String(row.syl_competitions.season || 'Unknown')))].sort((a,b) => b.localeCompare(a, undefined, {numeric:true}));
+    return '<section class="ls-archives"><h3>Results Archive</h3><p class="ls-help">Historical fixtures, results and full league-table snapshots, grouped by year, age group, team and round.</p>' +
+      years.map(year => {
+        const yr = rows.filter(r => String(r.syl_competitions.season || 'Unknown') === year);
+        const ages = [...new Set(yr.map(r => String(r.syl_competitions.age_group || '')))].sort();
+        return '<details class="ls-admin-block"><summary>' + esc(year) + '</summary>' + ages.map(age => {
+          const ar = yr.filter(r => String(r.syl_competitions.age_group || '') === age);
+          const teams = [...new Set(ar.flatMap(r => {
+            const ms = Array.isArray(r.matches_snapshot) ? r.matches_snapshot : [];
+            const ss = Array.isArray(r.standings_snapshot) ? r.standings_snapshot : [];
+            return [...ms.flatMap(m => [m.home_team,m.away_team]), ...ss.map(t => t.team_name)].filter(Boolean);
+          }))].sort();
+          return '<details class="ls-admin-block"><summary>' + esc(age) + '</summary>' + teams.map(team => {
+            const tr = ar.filter(r => (Array.isArray(r.matches_snapshot) && r.matches_snapshot.some(m => m.home_team === team || m.away_team === team)) ||
+              (Array.isArray(r.standings_snapshot) && r.standings_snapshot.some(t => t.team_name === team)));
+            return tr.length ? '<details class="ls-admin-block"><summary>' + esc(displayTeamName(team)) + '</summary>' + tr.sort((a,b)=>num(b.round_order)-num(a.round_order)).map(r => {
+              const ms = (Array.isArray(r.matches_snapshot) ? r.matches_snapshot : []).filter(m => m.home_team === team || m.away_team === team);
+              const ss = Array.isArray(r.standings_snapshot) ? r.standings_snapshot : [];
+              return '<details class="ls-admin-block"><summary>' + esc(r.round_label) + ' · ' + esc(r.syl_competitions.division || '') + '</summary>' +
+                (ms.length ? ms.map(m => '<article class="ls-match"><div class="ls-match-date">' + esc(dateLabel(m.match_date)) + '</div><div class="ls-match-teams"><strong>' + esc(displayTeamName(m.home_team)) + '</strong><b>' +
+                  (m.home_score == null || m.away_score == null ? 'vs' : num(m.home_score) + ' – ' + num(m.away_score)) +
+                  '</b><strong>' + esc(displayTeamName(m.away_team)) + '</strong></div></article>').join('') : '<p class="ls-help">No fixtures recorded for this team in this round.</p>') +
+                '<h4>League table snapshot</h4><div class="ls-table-scroll"><table class="ls-table"><thead><tr><th>Pos</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th></tr></thead><tbody>' +
+                ss.map((t,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(displayTeamName(t.team_name))+'</td><td>'+num(t.played)+'</td><td>'+num(t.won)+'</td><td>'+num(t.drawn)+'</td><td>'+num(t.lost)+'</td><td>'+num(t.goals_for)+'</td><td>'+num(t.goals_against)+'</td><td>'+num(t.goal_difference)+'</td><td>'+num(t.points)+'</td></tr>').join('') +
+                '</tbody></table></div></details>';
+            }).join('') + '</details>' : '';
+          }).join('') + '</details>';
+        }).join('') + '</details>';
+      }).join('') + '</section>';
   }
 
   function renderContent() {
@@ -306,7 +349,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '</div></section>' + matchesPanel() +
         (c.source_url ? '<p class="ls-source-link">Source: <a href="' + esc(c.source_url) + '" target="_blank" rel="noopener">Official SYL competition page</a></p>' : '<p class="ls-source-link">Source: Staff-entered data. Official SYL source link has not been added.</p>') :
         '<div class="ls-empty"><strong>No competition configured for ' + selectedAgeGroup + '</strong><span>Administrators can create a competition from scratch. No teams or standings have been invented.</span></div>') +
-      staffPanel() + '</main>';
+      archivesPanel() + staffPanel() + '</main>';
   }
 
   async function render() {
@@ -466,11 +509,13 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const payload = {
       competition_id: selectedId,
       match_date: data.get('match_date'),
+      round_label: String(data.get('round_label') || '').trim(),
       home_team: String(data.get('home_team') || '').trim(),
       away_team: String(data.get('away_team') || '').trim(),
       home_score: homeRaw === '' ? null : Number(homeRaw),
       away_score: awayRaw === '' ? null : Number(awayRaw)
     };
+    if (!payload.round_label) return showMessage('Enter a round or matchday label, e.g. Round 1.');
     if (!payload.home_team || !payload.away_team || payload.home_team.toLowerCase() === payload.away_team.toLowerCase()) {
       return showMessage('Enter two different team names.');
     }
