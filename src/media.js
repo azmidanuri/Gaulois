@@ -50,14 +50,13 @@ export function initMediaPortal({
 
   function card(asset) {
     const admin = isAdmin()
-    const f = asset.fixtures || {}
     return `
       <article class="media-card">
         ${asset.imageUrl
           ? `<a class="media-image-link" href="${esc(asset.imageUrl)}" target="_blank" rel="noopener"><img src="${esc(asset.imageUrl)}" alt="${esc(asset.title)}" loading="lazy"></a>`
           : '<div class="media-image-placeholder">Photo preview unavailable</div>'}
         <div class="media-card-body">
-          <div class="media-meta"><span>${esc(asset.recorded_on || '')}</span><span>${admin && !asset.is_published ? 'Hidden' : 'Match photo'}</span></div>
+          <div class="media-meta"><span>${esc(asset.recorded_on || '')}</span><span>${admin && !asset.is_published ? 'Hidden · awaiting review' : 'Match photo'}</span></div>
           <h3>${esc(asset.title)}</h3>
           ${asset.description ? `<p>${esc(asset.description)}</p>` : ''}
           ${admin ? `
@@ -83,12 +82,12 @@ export function initMediaPortal({
         ${admin ? `
           <section class="media-admin-panel">
             <strong>Connect a Google Drive match folder</strong>
-            <p>Choose an existing U12 fixture, then paste the folder ID from its private Google Drive folder. The folder must be directly inside your configured U12 Matches folder.</p>
+            <p>Choose an existing U12 fixture, then paste its private Google Drive folder URL. The folder must be directly inside your configured U12 Matches folder. Newly synced photos stay hidden until you publish them.</p>
             <label for="media-match-select">Match</label>
             <select id="media-match-select"><option value="">Choose a U12 fixture</option>${matchOptions()}</select>
-            <label for="media-drive-folder">Google Drive folder ID</label>
-            <input id="media-drive-folder" type="text" placeholder="Paste the ID from the Drive folder URL">
-            <button type="button" class="primary-btn" data-media-action="sync">Connect folder and sync photos</button>
+            <label for="media-drive-folder">Google Drive folder link</label>
+            <input id="media-drive-folder" type="url" inputmode="url" placeholder="https://drive.google.com/drive/folders/…">
+            <button type="button" class="primary-btn" data-media-action="sync">Sync photos</button>
           </section>` : ''}
         <section class="media-match-selector">
           <label for="media-browse-match">Browse match</label>
@@ -141,17 +140,17 @@ export function initMediaPortal({
       if (action === 'sync') {
         if (!isAdmin()) throw new Error('Only administrators can connect match folders.')
         const fixtureId = root.querySelector('#media-match-select')?.value
-        const folderId = root.querySelector('#media-drive-folder')?.value.trim()
-        if (!fixtureId || !folderId) throw new Error('Choose a match and enter its Google Drive folder ID.')
+        const folderUrl = root.querySelector('#media-drive-folder')?.value.trim()
+        if (!fixtureId || !folderUrl) throw new Error('Choose a match and paste its Google Drive folder link.')
         button.disabled = true
-        button.textContent = 'Connecting…'
+        button.textContent = 'Syncing…'
         const { data, error } = await supabase.functions.invoke('u12-drive-media', {
-          body: { action: 'sync', fixture_id: fixtureId, drive_folder_id: folderId }
+          body: { action: 'sync', fixture_id: fixtureId, drive_folder_url: folderUrl }
         })
         if (error) throw error
         if (data?.error) throw new Error(data.error)
         selectedFixtureId = fixtureId
-        showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} photos; added ${data.added}; already listed ${data.existing}.`)
+        showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`)
         await render()
       } else if (action === 'toggle') {
         if (!isAdmin()) return
