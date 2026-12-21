@@ -121,7 +121,8 @@ Deno.serve(async (request) => {
 
   try {
     const url = new URL(request.url);
-    const action = url.searchParams.get("action") || (request.method === "POST" ? "sync" : "");
+    const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+    const action = url.searchParams.get("action") || body.action || (request.method === "POST" ? "sync" : "");
     if (action === "image") {
       if (!signingSecret || !accountRaw) throw new Error("Media image proxy is not configured.");
       const signed = await verifyPayload(url.searchParams.get("token") || "", signingSecret);
@@ -151,7 +152,7 @@ Deno.serve(async (request) => {
     if (authError || !authData.user) return json({ error: "Your session is invalid or expired." }, 401);
     const userId = authData.user.id;
     const profile = await getProfile(admin, userId);
-    const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+
     
     if (action === "image-token") {
       if (!signingSecret) throw new Error("Image proxy signing secret is not configured.");
