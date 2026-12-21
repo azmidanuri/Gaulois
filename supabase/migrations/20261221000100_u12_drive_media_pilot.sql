@@ -1,4 +1,5 @@
--- U12 match media pilot. Originals stay in private Google Drive; Supabase stores metadata only.
+-- U12 match media pilot. Google Drive originals remain private; Supabase stores metadata only.
+-- This migration is deliberately limited to the existing active U12 team.
 
 create table if not exists public.media_match_folders (
   id uuid primary key default gen_random_uuid(),
@@ -19,7 +20,7 @@ create table if not exists public.media_assets (
   title text not null,
   description text,
   mime_type text not null default 'image/jpeg',
-  is_published boolean not null default true,
+  is_published boolean not null default false,
   imported_by uuid references public.profiles(id) on delete set null,
   recorded_on date,
   created_at timestamptz not null default now(),
@@ -54,15 +55,20 @@ as $$
     from public.media_assets a
     join public.teams t on t.id = a.team_id
     join public.fixtures f on f.id = a.fixture_id
+    join public.profiles viewer on viewer.id = auth.uid()
     where a.id = p_asset_id
+      and t.name = 'U12'
+      and t.is_active = true
+      and f.age_group = 'U12'
+      and viewer.is_active = true
       and (
-        public.current_user_role() = 'admin'
+        viewer.role = 'admin'
         or (
-          public.current_user_role() = 'coach'
-          and public.coach_can_access_age_group(t.name)
+          viewer.role = 'coach'
+          and public.coach_can_access_age_group('U12')
         )
         or (
-          public.current_user_role() = 'parent'
+          viewer.role = 'parent'
           and a.is_published = true
           and f.is_published = true
           and exists (
@@ -70,7 +76,7 @@ as $$
             from public.parent_players pp
             join public.players p on p.id = pp.player_id
             where pp.parent_id = auth.uid()
-              and p.age_group = t.name
+              and p.age_group = 'U12'
               and (a.player_id is null or a.player_id = p.id)
           )
         )
@@ -103,20 +109,25 @@ set row_security = off
 as $$
 begin
   if not exists (
-    select 1 from public.fixtures f
+    select 1
+    from public.fixtures f
     join public.teams t on t.name = f.age_group
-    where f.id = new.fixture_id and t.id = new.team_id
+    where f.id = new.fixture_id
+      and f.age_group = 'U12'
+      and t.id = new.team_id
+      and t.name = 'U12'
+      and t.is_active = true
   ) then
-    raise exception 'The selected fixture does not belong to the selected team.';
+    raise exception 'Media pilot only supports fixtures belonging to the active U12 team.';
   end if;
 
   if new.player_id is not null and not exists (
-    select 1 from public.players p
-    where p.id = new.player_id and p.age_group = (
-      select t.name from public.teams t where t.id = new.team_id
-    )
+    select 1
+    from public.players p
+    where p.id = new.player_id
+      and p.age_group = 'U12'
   ) then
-    raise exception 'The selected player does not belong to the selected team.';
+    raise exception 'The selected player does not belong to U12.';
   end if;
   return new;
 end;
