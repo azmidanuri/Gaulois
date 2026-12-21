@@ -18,13 +18,7 @@ create table if not exists public.media_assets (
   recorded_on date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint media_assets_player_team_match check (
-    player_id is null or exists (
-      select 1 from public.players p
-      join public.teams t on t.id = team_id
-      where p.id = player_id and p.age_group = t.name
-    )
-  )
+  constraint media_assets_title_not_blank check (length(trim(title)) > 0)
 );
 
 create index if not exists media_assets_team_published_idx
@@ -118,3 +112,31 @@ create policy "Authorised users can view academy media objects"
   );
 
 -- Only the Edge Function service role writes to this bucket; no client insert/update/delete policy.
+
+
+-- Keep player/team consistency in a trigger (PostgreSQL CHECK constraints
+-- cannot contain subqueries).
+create or replace function public.validate_media_asset_player_team()
+returns trigger language plpgsql
+security definer
+set search_path = public
+set row_security = off
+as $$
+begin
+  if new.player_id is not null and not exists (
+    select 1 from public.players p
+    join public.teams t on t.id = new.team_id
+    where p.id = new.player_id and p.age_group = t.name
+  ) then
+    raise exception 'The selected player does not belong to the selected team.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists media_assets_validate_player_team on public.media_assets;
+create trigger media_assets_validate_player_team
+before insert or update of team_id, player_id on public.media_assets
+for each row execute function public.validate_media_asset_player_team();
+
+revoke all on function public.validate_media_asset_player_team() from public, anon;
