@@ -2096,7 +2096,7 @@ function fixtureCard(f) {
         ${f.venue ? `<span>${icon('pin', 15)} ${esc(f.venue)}</span>` : ''}
       </div>
 
-      ${/^U12\\b/i.test(f.age_group || '') ? `<div class="fixture-media-action"><button class="secondary-btn" data-action="match-media" data-id="${f.id}">View Match Photos</button></div>` : ''}
+      ${/^U12\b/i.test(f.age_group || '') ? `<div class="fixture-media-action"><button class="secondary-btn" data-action="match-media" data-id="${f.id}">View Match Photos</button></div>` : ''}
       ${canManage() ? `
         <div class="fixture-admin-actions">
           <button class="view-btn" data-action="edit-fixture" data-id="${f.id}">${icon('edit', 14)} Edit</button>
