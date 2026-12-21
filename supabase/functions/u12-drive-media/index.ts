@@ -98,7 +98,7 @@ async function listDriveImages(token: string, folderId: string) {
   do {
     const params = new URLSearchParams({
       q: "'" + folderId + "' in parents and trashed = false and mimeType contains 'image/'",
-      fields: "nextPageToken,files(id,name,mimeType,createdTime,imageMediaMetadata/time)",
+      fields: "nextPageToken,files(id,name,mimeType,size,createdTime,imageMediaMetadata/time)",
       pageSize: "1000", orderBy: "name",
     });
     if (pageToken) params.set("pageToken", pageToken);
@@ -193,7 +193,10 @@ Deno.serve(async (request) => {
     }, { onConflict: "fixture_id" });
     if (mappingError) throw mappingError;
 
-    const files = await listDriveImages(googleToken, folderId);
+    const files = (await listDriveImages(googleToken, folderId)).filter((file: any) =>
+      ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.mimeType) &&
+      (!file.size || Number(file.size) <= 25 * 1024 * 1024)
+    );
     let added = 0, existing = 0;
     for (const file of files) {
       const { data: old } = await admin.from("media_assets").select("id")
