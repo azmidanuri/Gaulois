@@ -100,8 +100,9 @@ async function canViewAsset(admin: any, userId: string, assetId: string) {
   const { data: asset, error } = await admin.from("media_assets")
     .select("id,team_id,fixture_id,player_id,is_published,teams(name,is_active),fixtures(is_published,age_group)")
     .eq("id", assetId).maybeSingle();
-  if (error || !asset || asset.teams?.name !== "U12" || asset.teams?.is_active !== true ||
-      asset.fixtures?.age_group !== "U12") return false;
+  const ageGroup = asset?.fixtures?.age_group;
+  if (error || !asset || !["U8","U9","U10","U11","U12","U15"].includes(ageGroup) ||
+      asset.teams?.name !== ageGroup || asset.teams?.is_active !== true) return false;
   const profile = await getProfile(admin, userId);
   if (profile.role === "admin") return true;
   if (profile.role === "coach") {
@@ -114,7 +115,7 @@ async function canViewAsset(admin: any, userId: string, assetId: string) {
   if (linksError) return false;
   const ids = (links || []).map((x: any) => x.player_id);
   if (!ids.length) return false;
-  let playersQuery = admin.from("players").select("id").in("id", ids).eq("age_group", "U12");
+  let playersQuery = admin.from("players").select("id").in("id", ids).eq("age_group", ageGroup);
   if (asset.player_id) playersQuery = playersQuery.eq("id", asset.player_id);
   const { data: linked, error: playersError } = await playersQuery.limit(1);
   return !playersError && Boolean(linked?.length);
@@ -163,7 +164,8 @@ Deno.serve(async (request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const signingSecret = Deno.env.get("MEDIA_PROXY_SIGNING_SECRET") || "";
   const accountRaw = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON") || "";
-  const matchesRoot = Deno.env.get("DRIVE_U12_MATCHES_FOLDER_ID") || "";
+  const matchesRoot = Deno.env.get("DRIVE_MATCHES_FOLDER_ID") || "";
+  const legacyU12Root = Deno.env.get("DRIVE_U12_MATCHES_FOLDER_ID") || "";
   if (!supabaseUrl || !serviceKey) return json({ error: "Supabase function configuration is incomplete." }, 500);
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
@@ -214,30 +216,50 @@ Deno.serve(async (request) => {
 
     if (action !== "sync") return json({ error: "Unsupported action." }, 400);
     if (profile.role !== "admin") return json({ error: "Only administrators can connect a match folder." }, 403);
-    if (!accountRaw || !matchesRoot) throw new Error("Google Drive is not configured. Add the service account and U12 Matches root folder secrets first.");
+    if (!accountRaw || (!matchesRoot && !legacyU12Root)) throw new Error("Google Drive is not configured. Add the service account and DRIVE_MATCHES_FOLDER_ID secrets. The legacy U12 folder secret only supports existing U12 folders.");
     const fixtureId = String(body.fixture_id || "");
     const folderInput = String(body.drive_folder_url || body.drive_folder_id || "");
     const folderId = extractDriveFolderId(folderInput);
-    if (!fixtureId || !folderId) return json({ error: "Choose a U12 match and paste a valid Google Drive folder link." }, 400);
+    if (!fixtureId || !folderId) return json({ error: "Choose an academy match and paste a valid Google Drive folder link." }, 400);
 
     const { data: fixture, error: fixtureError } = await admin.from("fixtures")
       .select("id,age_group,is_published,fixture_date,opponent").eq("id", fixtureId).maybeSingle();
-    if (fixtureError || !fixture || fixture.age_group !== "U12") {
-      return json({ error: "Only an existing U12 fixture can have a match gallery." }, 400);
+    if (fixtureError || !fixture || !["U8","U9","U10","U11","U12","U15"].includes(fixture.age_group)) {
+      return json({ error: "Choose an existing fixture from U8, U9, U10, U11, U12 or U15." }, 400);
     }
 
     const googleToken = await googleAccessToken(JSON.parse(accountRaw));
     const folderResponse = await driveRequest(googleToken,
       "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(folderId) + "?fields=id,name,mimeType,parents,trashed");
     const folder = await folderResponse.json();
-    if (folder.mimeType !== "application/vnd.google-apps.folder" || folder.trashed ||
-        !(folder.parents || []).includes(matchesRoot)) {
-      return json({ error: "The selected folder must be a direct child of the configured private U12 Matches folder." }, 400);
+    if (folder.mimeType !== "application/vnd.google-apps.folder" || folder.trashed) {
+      return json({ error: "The selected Google Drive item must be a folder." }, 400);
+    }
+    let validFolder = false;
+    if (matchesRoot) {
+      for (const parentId of folder.parents || []) {
+        const parentResponse = await driveRequest(googleToken,
+          "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(parentId) + "?fields=id,name,mimeType,parents,trashed");
+        const ageFolder = await parentResponse.json();
+        if (ageFolder.mimeType === "application/vnd.google-apps.folder" &&
+            ageFolder.name === fixture.age_group && !ageFolder.trashed &&
+            (ageFolder.parents || []).includes(matchesRoot)) {
+          validFolder = true;
+          break;
+        }
+      }
+    }
+    // Backwards compatibility: existing U12 fixture folders may remain direct children
+    // of the original U12 Matches root while the new age-group folder structure is prepared.
+    if (!validFolder && fixture.age_group === "U12" && legacyU12Root &&
+        (folder.parents || []).includes(legacyU12Root)) validFolder = true;
+    if (!validFolder) {
+      return json({ error: "Place this match folder inside the matching age-group folder (for example Matches/U10/Match folder) under DRIVE_MATCHES_FOLDER_ID. Existing U12 folders under the legacy U12 root remain supported." }, 400);
     }
 
     const { data: team, error: teamError } = await admin.from("teams")
-      .select("id").eq("name", "U12").eq("is_active", true).maybeSingle();
-    if (teamError || !team) return json({ error: "The active U12 team record could not be found." }, 400);
+      .select("id").eq("name", fixture.age_group).eq("is_active", true).maybeSingle();
+    if (teamError || !team) return json({ error: "The active team record for " + fixture.age_group + " could not be found." }, 400);
 
     const { error: mappingError } = await admin.from("media_match_folders").upsert({
       fixture_id: fixture.id, drive_folder_id: folderId, created_by: userId, updated_at: new Date().toISOString(),
@@ -270,7 +292,7 @@ Deno.serve(async (request) => {
     }
     return json({ message: "Match folder synced. New images are hidden until published.", scanned: files.length, added, existing, folder_name: folder.name });
   } catch (error) {
-    console.error("u12-drive-media:", error);
+    console.error("academy-media:", error);
     return json({ error: error?.message || "Media request failed." }, 500);
   }
 });
