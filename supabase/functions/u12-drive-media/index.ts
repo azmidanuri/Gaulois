@@ -119,6 +119,25 @@ async function canViewAsset(admin: any, userId: string, assetId: string) {
   const { data: linked, error: playersError } = await playersQuery.limit(1);
   return !playersError && Boolean(linked?.length);
 }
+// Google Drive imageMediaMetadata.time may use EXIF format (YYYY:MM:DD HH:mm:ss),
+// which JavaScript Date cannot reliably parse. Keep dates as validated YYYY-MM-DD strings.
+function dateOnly(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const input = value.trim();
+  const match = input.match(/^(\d{4})[-:](\d{2})[-:](\d{2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function getRecordedOn(file: any, fixtureDate: unknown): string | null {
+  return dateOnly(file.imageMediaMetadata?.time) || dateOnly(file.createdTime) || dateOnly(fixtureDate);
+}
+
 async function listDriveImages(token: string, folderId: string) {
   const files: any[] = [];
   let pageToken = "";
@@ -244,9 +263,7 @@ Deno.serve(async (request) => {
         drive_file_id: file.id, drive_file_name: file.name,
         title: String(file.name || "Match photo").replace(/\.[^.]+$/, ""),
         mime_type: file.mimeType, is_published: false, imported_by: userId,
-        recorded_on: file.imageMediaMetadata?.time
-          ? new Date(file.imageMediaMetadata.time).toISOString().slice(0, 10)
-          : file.createdTime ? new Date(file.createdTime).toISOString().slice(0, 10) : fixture.fixture_date,
+        recorded_on: getRecordedOn(file, fixture.fixture_date),
       });
       if (insertError) throw insertError;
       added++;
