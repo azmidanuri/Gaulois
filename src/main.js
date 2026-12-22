@@ -2951,6 +2951,7 @@ const mediaPortal = initMediaPortal({
   canManage,
   header,
   backButton,
+  icon,
   esc,
   showMessage
 })
