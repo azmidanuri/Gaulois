@@ -123,7 +123,7 @@ begin
     new.age_group := new.team_name;
   end if;
 
-  if new.age_group not in ('U8','U9','U10','U11','U12','U15') then
+  if new.age_group is null or new.age_group not in ('U8','U9','U10','U11','U12','U15') then
     raise exception 'Choose a supported academy age group for this video.';
   end if;
 
