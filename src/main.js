@@ -3,7 +3,6 @@ import './style.css'
 import './portal-features.css'
 import { initTournamentPortal } from './tournament.js'
 import './tournament.css'
-import { initVideoPortal } from './videos.js'
 import { initMediaPortal } from './media.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
@@ -728,8 +727,7 @@ function homePage() {
         ['Squad Management', 'users', 'squad-management', 'Manage squad records'],
         ['Matchday Squad', 'users', 'squads', 'Manage matchday selections'],
         ['Fixtures & Results', 'trophy', 'fixtures', 'Manage upcoming matches and results'],
-        ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
-        ['Videos', 'video', 'videos', 'View and share team footage'],
+        ['Academy Media', 'video', 'media', 'Browse photos and videos for all age groups'],
         ['Parent Management', 'users', 'parent-management', 'Link parent accounts to players'],
         ['Team Management', 'shield', 'team-management', 'Create teams and assign coaches'],
         ['Staff Accounts', 'user', 'staff-accounts', 'Manage academy staff access'],
@@ -750,8 +748,7 @@ function homePage() {
           ['Squad Management', 'users', 'squad-management', 'Manage squad records for assigned teams'],
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
           ['League Centre', 'trophy', 'league-standings', 'View competitions, tables and results'],
-          ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
-          ['Videos', 'video', 'videos', 'View and share team footage']
+          ['Academy Media', 'video', 'media', 'Browse photos and videos for all age groups']
         ]
       : [
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
@@ -761,8 +758,7 @@ function homePage() {
           ['Announcements', 'megaphone', 'announcements', 'Read academy updates'],
           ['League Centre', 'trophy', 'league-standings', 'View SYL competitions, tables and results'],
           ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
-          ['Match Photos', 'video', 'media', 'Browse U12 match photo galleries'],
-          ['Videos', 'video', 'videos', 'Watch team footage'],
+          ['Academy Media', 'video', 'media', 'Browse photos and videos for all age groups'],
           ['Payments', 'credit-card', 'payment', 'View payment information for your linked players']
         ]
   const metricCards = isAdmin()
@@ -2945,26 +2941,14 @@ const tournamentPortal = initTournamentPortal({
   showMessage
 })
 
-const videoPortal = initVideoPortal({
+const mediaPortal = initMediaPortal({
   supabase,
   root,
   getUser: () => user,
   getProfile: () => profile,
+  getVisiblePlayers: () => visiblePlayers(),
   getTeams: () => activeTeams(),
-  getVisiblePlayers: () => visiblePlayers(),
   canManage,
-  header,
-  backButton,
-  icon,
-  esc,
-  showMessage
-})
-
-const mediaPortal = initMediaPortal({
-  supabase,
-  root,
-  getProfile: () => profile,
-  getVisiblePlayers: () => visiblePlayers(),
   header,
   backButton,
   esc,
@@ -3066,8 +3050,6 @@ async function render() {
       }
     } else if (currentPage === 'media') {
       await mediaPortal.render()
-    } else if (currentPage === 'videos') {
-      await videoPortal.renderVideos()
     } else {
       currentPage = 'home'
       root.innerHTML = homePage()
