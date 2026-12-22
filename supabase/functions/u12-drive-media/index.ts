@@ -1,6 +1,7 @@
-// Secure U12 Google Drive match-media sync and private image proxy.
+// Secure academy-wide Google Drive match-media sync and private image proxy.
 // Required secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-// GOOGLE_SERVICE_ACCOUNT_JSON, DRIVE_U12_MATCHES_FOLDER_ID, MEDIA_PROXY_SIGNING_SECRET.
+// GOOGLE_SERVICE_ACCOUNT_JSON, DRIVE_MATCHES_FOLDER_ID (new age-group root),
+// DRIVE_U12_MATCHES_FOLDER_ID (legacy U12-only root), MEDIA_PROXY_SIGNING_SECRET.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
