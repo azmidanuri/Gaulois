@@ -1,181 +1,116 @@
 import './media.css'
 
-export function initMediaPortal({
-  supabase, root, getProfile, getVisiblePlayers, header, backButton, esc, showMessage
-}) {
-  let fixtures = []
-  let assets = []
-  let selectedFixtureId = ''
-  let loading = false
+const AGE_GROUPS = ['U8','U9','U10','U11','U12','U15']
 
-  const isAdmin = () => getProfile()?.role === 'admin'
-  const fixtureLabel = f => {
-    const date = f.fixture_date ? new Date(f.fixture_date + 'T00:00:00').toLocaleDateString('en-SG', {
-      day: 'numeric', month: 'short', year: 'numeric'
-    }) : 'Date TBC'
-    return date + ' · Gaulois Aerion Academy vs ' + f.opponent
+export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlayers,getTeams,canManage,header,backButton,icon,esc,showMessage}) {
+  let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', activeType='all', editingVideo=null, loading=false
+  const isAdmin=()=>getProfile()?.role==='admin'
+  const canEdit=()=>Boolean(canManage?.())
+  const allowedGroups=()=>isAdmin()?AGE_GROUPS:[...new Set((getVisiblePlayers?.()||[]).map(p=>p.age_group).filter(g=>AGE_GROUPS.includes(g)))]
+  const fixtureLabel=f=>{const d=f.fixture_date?new Date(f.fixture_date+'T00:00:00').toLocaleDateString('en-SG',{day:'numeric',month:'short',year:'numeric'}):'Date TBC';return `${f.age_group} · ${d} · Gaulois Aerion Academy vs ${f.opponent}`}
+  const fixtureFor=id=>fixtures.find(f=>String(f.id)===String(id))
+  const videoAge=v=>v.age_group||v.team_name||''
+  const ageOptions=()=>['<option value="all">All age groups</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selectedAgeGroup===g?'selected':''}>${g}</option>`)].join('')
+
+  async function loadFixtures(){
+    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,is_published').in('age_group',AGE_GROUPS).order('fixture_date',{ascending:false})
+    if(!isAdmin()) q=q.eq('is_published',true)
+    const {data,error}=await q;if(error)throw error
+    const groups=new Set(allowedGroups())
+    fixtures=(data||[]).filter(f=>groups.has(f.age_group))
+    if(selectedFixtureId&&!fixtures.some(f=>String(f.id)===String(selectedFixtureId)))selectedFixtureId=''
   }
-
-  async function loadFixtures() {
-    const { data, error } = await supabase.from('fixtures')
-      .select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,is_published')
-      .eq('age_group', 'U12').order('fixture_date', { ascending: false })
-    if (error) throw error
-    const visibleNames = new Set((getVisiblePlayers?.() || []).map(p => p.age_group))
-    fixtures = (data || []).filter(f => isAdmin() || visibleNames.has(f.age_group))
-    if (selectedFixtureId && !fixtures.some(f => String(f.id) === String(selectedFixtureId))) {
-      selectedFixtureId = ''
-    }
-    if (!selectedFixtureId && fixtures.length === 1) selectedFixtureId = String(fixtures[0].id)
+  async function loadPhotos(){
+    let q=supabase.from('media_assets').select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)').order('created_at',{ascending:false})
+    if(selectedFixtureId)q=q.eq('fixture_id',selectedFixtureId)
+    const {data,error}=await q;if(error)throw error
+    const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(a.fixtures.age_group)&&(selectedAgeGroup==='all'||a.fixtures.age_group===selectedAgeGroup))
+    photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});return {...a,imageUrl:e||d?.error?null:d?.image_url||null}}))
   }
-
-  async function loadAssets() {
-    let query = supabase.from('media_assets')
-      .select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)')
-      .order('created_at', { ascending: false })
-    if (selectedFixtureId) query = query.eq('fixture_id', selectedFixtureId)
-    const { data, error } = await query
-    if (error) throw error
-    assets = await Promise.all((data || []).map(async asset => {
-      const { data: tokenData, error: tokenError } = await supabase.functions.invoke('u12-drive-media', {
-        body: { action: 'image-token', asset_id: asset.id }
-      })
-      return { ...asset, imageUrl: tokenError || tokenData?.error ? null : tokenData?.image_url || null }
-    }))
+  async function loadVideos(){
+    const {data,error}=await supabase.from('videos').select('*').order('recorded_on',{ascending:false}).order('created_at',{ascending:false})
+    if(error)throw error
+    const groups=new Set(allowedGroups())
+    videos=(data||[]).filter(v=>groups.has(videoAge(v))&&(selectedAgeGroup==='all'||videoAge(v)===selectedAgeGroup)&&(!selectedFixtureId||String(v.fixture_id||'')===String(selectedFixtureId)))
   }
-
-  function matchOptions() {
-    return fixtures.map(f => `<option value="${esc(f.id)}" ${String(f.id) === String(selectedFixtureId) ? 'selected' : ''}>${esc(fixtureLabel(f))}</option>`).join('')
-  }
-
-  function card(asset) {
-    const admin = isAdmin()
-    return `
-      <article class="media-card">
-        ${asset.imageUrl
-          ? `<a class="media-image-link" href="${esc(asset.imageUrl)}" target="_blank" rel="noopener"><img src="${esc(asset.imageUrl)}" alt="${esc(asset.title)}" loading="lazy"></a>`
-          : '<div class="media-image-placeholder">Photo preview unavailable</div>'}
-        <div class="media-card-body">
-          <div class="media-meta"><span>${esc(asset.recorded_on || '')}</span><span>${admin && !asset.is_published ? 'Hidden · awaiting review' : 'Match photo'}</span></div>
-          <h3>${esc(asset.title)}</h3>
-          ${asset.description ? `<p>${esc(asset.description)}</p>` : ''}
-          ${admin ? `
-            <div class="media-admin-actions">
-              <button type="button" class="secondary-btn" data-media-action="toggle" data-id="${esc(asset.id)}">${asset.is_published ? 'Hide from parents' : 'Publish to parents'}</button>
-              <button type="button" class="delete-btn" data-media-action="remove" data-id="${esc(asset.id)}">Remove from gallery</button>
-            </div>` : ''}
+  async function loadAll(){await loadFixtures();await Promise.all([loadPhotos(),loadVideos()])}
+  function fixtureOptions(group='',selected=''){return fixtures.filter(f=>!group||f.age_group===group).map(f=>`<option value="${esc(f.id)}" ${String(f.id)===String(selected)?'selected':''}>${esc(fixtureLabel(f))}</option>`).join('')}
+  function videoForm(){
+    if(!canEdit())return ''
+    const v=editingVideo||{},group=v.age_group||v.team_name||(selectedAgeGroup!=='all'?selectedAgeGroup:''),fid=v.fixture_id||''
+    return `<section class="media-admin-panel">
+      <div class="media-panel-heading"><div><strong>${editingVideo?'Edit existing video':'Add a Veo video'}</strong><p>Existing Veo links can be assigned to an age group and matchday without uploading again.</p></div>${editingVideo?'<button type="button" class="secondary-btn" data-media-action="cancel-video">Cancel</button>':''}</div>
+      <form id="media-video-form">
+        <label>Video title<input name="title" maxlength="120" required value="${esc(v.title||'')}" placeholder="e.g. U12 vs Geylang International"></label>
+        <div class="media-form-grid">
+          <label>Age group<select id="media-video-age" name="age_group" required><option value="">Select age group</option>${AGE_GROUPS.filter(g=>isAdmin()||allowedGroups().includes(g)).map(g=>`<option value="${g}" ${g===group?'selected':''}>${g}</option>`).join('')}</select></label>
+          <label>Matchday / fixture<select id="media-video-fixture" name="fixture_id" required><option value="">Select matchday</option>${fixtureOptions(group,fid)}</select></label>
+          <label>Video type<select name="video_type"><option value="match" ${(v.video_type||'match')==='match'?'selected':''}>Full match</option><option value="training" ${v.video_type==='training'?'selected':''}>Training</option><option value="clip" ${v.video_type==='clip'?'selected':''}>Highlight / clip</option></select></label>
+          <label>Recording date<input name="recorded_on" type="date" required value="${esc(v.recorded_on||'')}"></label>
         </div>
-      </article>`
+        <label>Veo share link<input name="video_url" type="url" required value="${esc(v.video_url||'')}" placeholder="https://app.veo.co/..."></label>
+        <label>Description (optional)<textarea name="description" rows="2" maxlength="1000">${esc(v.description||'')}</textarea></label>
+        <label class="video-privacy-confirm"><input type="checkbox" name="privacy_confirmed" required><span>I have checked Veo sharing visibility and academy approval.</span></label>
+        <button class="primary-btn" type="submit">${editingVideo?'Save video assignment':'Add video to Media'}</button>
+      </form><p class="video-privacy-note"><strong>Privacy:</strong> The portal protects the listing, not the Veo URL. Public Veo links can be forwarded.</p>
+    </section>`
   }
-
-  function markup() {
-    const admin = isAdmin()
-    const selected = fixtures.find(f => String(f.id) === String(selectedFixtureId))
-    return `
-      ${header()}
-      <main class="container media-page">
-        ${backButton()}
-        <div class="page-heading">
-          <div><h2>U12 Match Photos</h2><p class="muted">Browse match galleries linked to Gaulois fixtures.</p></div>
-          <span class="media-count">${assets.length} photos</span>
-        </div>
-        ${admin ? `
-          <section class="media-admin-panel">
-            <strong>Connect a Google Drive match folder</strong>
-            <p>Choose an existing U12 fixture, then paste its private Google Drive folder URL. The folder must be directly inside your configured U12 Matches folder. Newly synced photos stay hidden until you publish them.</p>
-            <label for="media-match-select">Match</label>
-            <select id="media-match-select"><option value="">Choose a U12 fixture</option>${matchOptions()}</select>
-            <label for="media-drive-folder">Google Drive folder link</label>
-            <input id="media-drive-folder" type="url" inputmode="url" placeholder="https://drive.google.com/drive/folders/…">
-            <button type="button" class="primary-btn" data-media-action="sync">Sync photos</button>
-          </section>` : ''}
-        <section class="media-match-selector">
-          <label for="media-browse-match">Browse match</label>
-          <select id="media-browse-match">
-            <option value="">All available U12 matches</option>
-            ${matchOptions()}
-          </select>
-          ${selected ? `<p class="muted">${esc(fixtureLabel(selected))}</p>` : ''}
-        </section>
-        ${loading ? '<div class="empty-state">Loading match photos…</div>' : assets.length
-          ? `<div class="media-grid">${assets.map(card).join('')}</div>`
-          : `<div class="empty-state"><h3>No match photos yet</h3><p>${admin ? 'Connect a private Google Drive folder to a U12 fixture to start its gallery.' : 'Published photos for your linked U12 team will appear here once available.'}</p></div>`}
-      </main>`
+  function photoCard(a){
+    const f=a.fixtures||{}
+    return `<article class="media-card">${a.imageUrl?`<a class="media-image-link" href="${esc(a.imageUrl)}" target="_blank" rel="noopener"><img src="${esc(a.imageUrl)}" alt="${esc(a.title)}" loading="lazy"></a>`:'<div class="media-image-placeholder">Photo preview unavailable</div>'}
+      <div class="media-card-body"><div class="media-meta"><span>${esc(f.age_group||'')}</span><span>${esc(a.recorded_on||'')}</span></div><h3>${esc(a.title)}</h3><p class="media-context">${esc(f.opponent||'Match photo')}</p>${a.description?`<p>${esc(a.description)}</p>`:''}
+      ${isAdmin()?`<div class="media-admin-actions"><button class="secondary-btn" data-media-action="toggle-photo" data-id="${esc(a.id)}">${a.is_published?'Hide from parents':'Publish to parents'}</button><button class="delete-btn" data-media-action="remove-photo" data-id="${esc(a.id)}">Remove</button></div>`:''}</div></article>`
   }
-
-  async function render() {
-    loading = true
-    root.innerHTML = markup()
-    try {
-      await loadFixtures()
-      await loadAssets()
-      loading = false
-      root.innerHTML = markup()
-    } catch (error) {
-      loading = false
-      root.innerHTML = `${header()}<main class="container">${backButton()}<div class="empty-state">Could not load match photos: ${esc(error.message)}</div></main>`
-    }
+  function videoCard(v){
+    const f=fixtureFor(v.fixture_id),type=v.video_type==='training'?'Training':v.video_type==='clip'?'Highlight / Clip':'Match'
+    return `<article class="media-card media-video-card"><a class="media-video-art" href="${esc(v.video_url)}" target="_blank" rel="noopener noreferrer"><span>${icon('video',34)}</span><small>WATCH ON VEO</small></a><div class="media-card-body"><div class="media-meta"><span>${esc(videoAge(v))}</span><span>${type}</span></div><h3>${esc(v.title)}</h3><p class="media-context">${esc(f?fixtureLabel(f):'Matchday not assigned yet')}</p><p class="media-context">${esc(v.recorded_on||'')}</p>${v.description?`<p>${esc(v.description)}</p>`:''}
+    ${canEdit()?`<div class="media-admin-actions"><button class="secondary-btn" data-media-action="edit-video" data-id="${esc(v.id)}">Edit assignment</button><button class="delete-btn" data-media-action="delete-video" data-id="${esc(v.id)}">Delete</button></div>`:''}</div></article>`
   }
-
-  root.addEventListener('change', async event => {
-    if (event.target?.id === 'media-browse-match') {
-      selectedFixtureId = event.target.value
-      await render()
-    } else if (event.target?.id === 'media-match-select') {
-      const browse = root.querySelector('#media-browse-match')
-      if (browse) {
-        selectedFixtureId = event.target.value
-        browse.value = selectedFixtureId
-        await loadAssets().catch(error => showMessage(error.message))
-        root.innerHTML = markup()
-      }
-    }
+  function markup(){
+    const ps=activeType==='videos'?[]:photos,vs=activeType==='photos'?[]:videos,selected=fixtureFor(selectedFixtureId),total=ps.length+vs.length
+    return `${header()}<main class="container media-page">${backButton()}
+      <div class="page-heading media-page-heading"><div><h2>${icon('video',25)} Academy Media</h2><p class="muted">Match photos, Veo videos and academy highlights in one place.</p></div><span class="media-count">${total} items</span></div>
+      <div class="media-toolbar"><label>Age group<select id="media-age-filter">${ageOptions()}</select></label><label>Matchday<select id="media-browse-match"><option value="">All matchdays</option>${fixtureOptions(selectedAgeGroup==='all'?'':selectedAgeGroup,selectedFixtureId)}</select></label></div>
+      <div class="media-type-tabs"><button class="${activeType==='all'?'active':''}" data-media-action="filter-type" data-type="all">All media</button><button class="${activeType==='photos'?'active':''}" data-media-action="filter-type" data-type="photos">Photos</button><button class="${activeType==='videos'?'active':''}" data-media-action="filter-type" data-type="videos">Videos</button></div>
+      ${selected?`<p class="media-selected-match">${esc(fixtureLabel(selected))}</p>`:''}
+      ${canEdit()?videoForm():''}
+      ${isAdmin()?`<section class="media-admin-panel"><strong>Connect a private Google Drive match folder</strong><p>Choose a fixture in any supported age group. New photos stay hidden until published. Each match folder must be inside its age-group folder under the configured Matches root.</p><label>Fixture<select id="media-photo-match"><option value="">Choose a fixture</option>${fixtures.map(f=>`<option value="${esc(f.id)}">${esc(fixtureLabel(f))}</option>`).join('')}</select></label><label>Google Drive folder link<input id="media-drive-folder" type="url" placeholder="https://drive.google.com/drive/folders/…"></label><button class="primary-btn" data-media-action="sync-photos">Sync photos</button></section>`:''}
+      ${loading?'<div class="empty-state">Loading academy media…</div>':total?`<div class="media-grid">${ps.map(photoCard).join('')}${vs.map(videoCard).join('')}</div>`:'<div class="empty-state"><h3>No media found</h3><p>Published photos and videos for your linked academy teams will appear here.</p></div>'}
+    </main>`
+  }
+  async function render(){loading=true;root.innerHTML=markup();try{await loadAll();loading=false;root.innerHTML=markup()}catch(e){loading=false;root.innerHTML=`${header()}<main class="container">${backButton()}<div class="empty-state">Could not load academy media: ${esc(e.message)}</div></main>`}}
+  async function saveVideo(event){
+    event.preventDefault();if(!canEdit())throw new Error('Only authorised staff can manage videos.')
+    const d=new FormData(event.target),url=String(d.get('video_url')||'').trim();let parsed
+    try{parsed=new URL(url)}catch{throw new Error('Enter a valid Veo share link.')}
+    if(parsed.protocol!=='https:')throw new Error('The video link must use HTTPS.')
+    const age=String(d.get('age_group')||''),fid=String(d.get('fixture_id')||''),fixture=fixtureFor(fid)
+    if(!AGE_GROUPS.includes(age)||!fid||!fixture||fixture.age_group!==age)throw new Error('Choose a matchday belonging to the selected age group.')
+    if(getProfile()?.role==='coach'&&!allowedGroups().includes(age))throw new Error('You can only manage media for your assigned teams.')
+    const payload={title:String(d.get('title')||'').trim(),team_name:age,age_group:age,fixture_id:fid,video_type:String(d.get('video_type')||'match'),recorded_on:String(d.get('recorded_on')||''),video_url:url,description:String(d.get('description')||'').trim()||null}
+    if(!payload.title||!payload.recorded_on)throw new Error('Complete the video title and recording date.')
+    const result=editingVideo?await supabase.from('videos').update(payload).eq('id',editingVideo.id):await supabase.from('videos').insert({...payload,created_by:getUser()?.id})
+    if(result.error)throw result.error
+    editingVideo=null;showMessage('Video saved with its age group and matchday assignment.');await render()
+  }
+  root.addEventListener('change',async e=>{
+    if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';await render()}
+    else if(e.target?.id==='media-browse-match'){selectedFixtureId=e.target.value;await render()}
+    else if(e.target?.id==='media-video-age'){const s=root.querySelector('#media-video-fixture');if(s)s.innerHTML='<option value="">Select matchday</option>'+fixtureOptions(e.target.value)}
   })
-
-  root.addEventListener('click', async event => {
-    const button = event.target.closest('[data-media-action]')
-    if (!button) return
-    const action = button.dataset.mediaAction
-    try {
-      if (action === 'sync') {
-        if (!isAdmin()) throw new Error('Only administrators can connect match folders.')
-        const fixtureId = root.querySelector('#media-match-select')?.value
-        const folderUrl = root.querySelector('#media-drive-folder')?.value.trim()
-        if (!fixtureId || !folderUrl) throw new Error('Choose a match and paste its Google Drive folder link.')
-        button.disabled = true
-        button.textContent = 'Syncing…'
-        const { data, error } = await supabase.functions.invoke('u12-drive-media', {
-          body: { action: 'sync', fixture_id: fixtureId, drive_folder_url: folderUrl }
-        })
-        if (error) throw error
-        if (data?.error) throw new Error(data.error)
-        selectedFixtureId = fixtureId
-        showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`)
-        await render()
-      } else if (action === 'toggle') {
-        if (!isAdmin()) return
-        const item = assets.find(a => a.id === button.dataset.id)
-        if (!item) return
-        const { error } = await supabase.from('media_assets')
-          .update({ is_published: !item.is_published }).eq('id', item.id)
-        if (error) throw error
-        await render()
-      } else if (action === 'remove') {
-        if (!isAdmin()) return
-        const item = assets.find(a => a.id === button.dataset.id)
-        if (!item || !confirm(`Remove "${item.title}" from the portal gallery? The Google Drive original will remain untouched.`)) return
-        const { error } = await supabase.from('media_assets').delete().eq('id', item.id)
-        if (error) throw error
-        await render()
-      }
-    } catch (error) {
-      showMessage(error.message || 'Media action failed.')
-      if (action === 'sync') await render()
-    }
+  root.addEventListener('submit',async e=>{if(e.target?.id==='media-video-form')try{await saveVideo(e)}catch(err){showMessage(err.message||'The video could not be saved.')}})
+  root.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-media-action]');if(!b)return
+    const a=b.dataset.mediaAction
+    try{
+      if(a==='filter-type'){activeType=b.dataset.type||'all';root.innerHTML=markup()}
+      else if(a==='cancel-video'){editingVideo=null;root.innerHTML=markup()}
+      else if(a==='edit-video'){if(!canEdit())return;editingVideo=videos.find(v=>String(v.id)===String(b.dataset.id))||null;if(editingVideo){selectedAgeGroup=videoAge(editingVideo);selectedFixtureId='';await loadFixtures()}root.innerHTML=markup()}
+      else if(a==='delete-video'){if(!canEdit())return;const v=videos.find(x=>String(x.id)===String(b.dataset.id));if(!v||!confirm(`Delete "${v.title}" from Academy Media? The Veo recording itself will remain untouched.`))return;const {error}=await supabase.from('videos').delete().eq('id',v.id);if(error)throw error;showMessage('Video link removed from the portal. Veo recording untouched.');await render()}
+      else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-match')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim();if(!fid||!folder)throw new Error('Choose a fixture and paste its Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error)throw error;if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=fixtures.find(f=>String(f.id)===String(fid))?.age_group||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
+      else if(a==='toggle-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item)return;const {error}=await supabase.from('media_assets').update({is_published:!item.is_published}).eq('id',item.id);if(error)throw error;await render()}
+      else if(a==='remove-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item||!confirm(`Remove "${item.title}" from the portal? The Drive original remains untouched.`))return;const {error}=await supabase.from('media_assets').delete().eq('id',item.id);if(error)throw error;await render()}
+    }catch(err){showMessage(err.message||'Media action failed.');if(a==='sync-photos')await render()}
   })
-
-  return {
-    render,
-    setFixture(id) { selectedFixtureId = String(id || '') }
-  }
+  return {render,setFixture(id){selectedFixtureId=String(id||'')}}
 }
