@@ -17,7 +17,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     if(!isAdmin()) q=q.eq('is_published',true)
     const {data,error}=await q;if(error)throw error
     const groups=new Set(allowedGroups())
-    fixtures=(data||[]).filter(f=>groups.has(f.age_group)&&(selectedAgeGroup==='all'||f.age_group===selectedAgeGroup))
+    fixtures=(data||[]).filter(f=>groups.has(f.age_group))
     if(selectedFixtureId&&!fixtures.some(f=>String(f.id)===String(selectedFixtureId)))selectedFixtureId=''
   }
   async function loadPhotos(){
