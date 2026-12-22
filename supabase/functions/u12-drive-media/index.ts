@@ -124,7 +124,7 @@ async function canViewAsset(admin: any, userId: string, assetId: string) {
 function dateOnly(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
   const input = value.trim();
-  const match = input.match(/^(\\d{4})[-:](\\d{2})[-:](\\d{2})/);
+  const match = input.match(/^(\d{4})[-:](\d{2})[-:](\d{2})/);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
