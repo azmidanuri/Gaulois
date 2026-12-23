@@ -158,7 +158,11 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     const a=b.dataset.mediaAction
     try{
       if(a==='filter-type'){activeType=b.dataset.type||'all';root.innerHTML=markup()}
-      else if(a==='browser-home'){selectedYear='';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedAgeGroup='all';selectedFixtureId='';root.innerHTML=markup()}\n      else if(a==='open-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}\n      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}\n      else if(a==='browser-age'){browserAgeGroup=b.dataset.age||'';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}\n      else if(a==='open-round'){selectedRound=b.dataset.round||'';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-home'){selectedYear='';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedAgeGroup='all';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-age'){browserAgeGroup=b.dataset.age||'';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-round'){selectedRound=b.dataset.round||'';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='browser-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-age'){browserAgeGroup=b.dataset.age||'';selectedAgeGroup=browserAgeGroup;selectedRound='';root.innerHTML=markup()}
