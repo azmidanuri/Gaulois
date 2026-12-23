@@ -104,3 +104,12 @@
 .media-round-editor input{width:100%;min-height:34px;padding:6px 9px;border:1px solid #d4deea;border-radius:7px;background:#fff;color:#102b50;font:inherit;font-size:12px}
 .media-round-editor button{min-height:34px;padding:7px 12px}
 @media(max-width:600px){.media-round-editor{padding:0 8px 8px}.media-round-editor input{font-size:11px}}
+
+
+/* Fixture cards use the first available match photo as their cover image. */
+.media-fixture-card{min-width:0;overflow:hidden}
+.media-fixture-thumb{display:block;flex:0 0 112px;width:112px;height:78px;overflow:hidden;border-radius:9px;background:#e8edf5}
+.media-fixture-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.media-fixture-thumb-empty{display:grid;place-items:center;color:#8da0b5}
+.media-fixture-thumb-empty span{display:grid;place-items:center;width:100%;height:100%;background:#edf2f8}
+@media(max-width:600px){.media-fixture-thumb{flex-basis:76px;width:76px;height:62px}.media-fixture-date{min-width:58px}}
