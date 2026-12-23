@@ -14,7 +14,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   const uploadAgeOptions=(selected='')=>['<option value="">Select age group</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selected===g?'selected':''}>${g}</option>`)].join('')
 
   async function loadFixtures(){
-    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,round,is_published').in('age_group',AGE_GROUPS).order('fixture_date',{ascending:false})
+    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,syl_competition_id,round,is_published').in('age_group',AGE_GROUPS).order('fixture_date',{ascending:false})
     if(!isAdmin()) q=q.eq('is_published',true)
     const {data,error}=await q;if(error)throw error
     const groups=new Set(allowedGroups())
@@ -74,7 +74,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     const competitionName=f=>{
       const raw=String(f.competition||'').trim();
       const key=raw.toLowerCase().replace(/[^a-z0-9]/g,'');
-      if(key==='syl'||key.includes('singaporeyouthleague'))return 'SYL';
+      if(f.syl_competition_id||key==='syl'||key.includes('syl')||key.includes('singaporeyouthleague'))return 'SYL';
       if(key==='singacup')return 'SingaCup';
       if(key.includes('maximelitejohor')||key.includes('maximeelitejohor')||key.includes('subwaymaximelitejohor'))return 'Maxime Elite Johor';
       return '';
