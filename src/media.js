@@ -28,14 +28,14 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     let q=supabase.from('media_assets').select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)').order('created_at',{ascending:false})
     if(selectedFixtureId&&!isAdmin())q=q.eq('fixture_id',selectedFixtureId)
     const {data,error}=await q;if(error)throw error
-    const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(a.fixtures.age_group)&&(selectedAgeGroup==='all'||a.fixtures.age_group===selectedAgeGroup))
+    const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(a.fixtures.age_group)&&(isAdmin()||selectedAgeGroup==='all'||a.fixtures.age_group===selectedAgeGroup))
     photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});return {...a,imageUrl:e||d?.error?null:d?.image_url||null}}))
   }
   async function loadVideos(){
     const {data,error}=await supabase.from('videos').select('*').order('recorded_on',{ascending:false}).order('created_at',{ascending:false})
     if(error)throw error
     const groups=new Set(allowedGroups())
-    videos=(data||[]).filter(v=>groups.has(videoAge(v))&&(selectedAgeGroup==='all'||videoAge(v)===selectedAgeGroup)&&(!selectedFixtureId||isAdmin()||String(v.fixture_id||'')===String(selectedFixtureId)))
+    videos=(data||[]).filter(v=>groups.has(videoAge(v))&&(isAdmin()||selectedAgeGroup==='all'||videoAge(v)===selectedAgeGroup)&&(!selectedFixtureId||isAdmin()||String(v.fixture_id||'')===String(selectedFixtureId)))
   }
   async function loadAll(){await loadFixtures();await Promise.all([loadPhotos(),loadVideos()])}
   function fixtureOptions(group='',selected=''){return fixtures.filter(f=>!group||f.age_group===group).map(f=>`<option value="${esc(f.id)}" ${String(f.id)===String(selected)?'selected':''}>${esc(fixtureLabel(f))}</option>`).join('')}
