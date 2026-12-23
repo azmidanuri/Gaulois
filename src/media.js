@@ -150,7 +150,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     editingVideo=null;showMessage('Video saved with its age group and matchday assignment.');await render()
   }
   root.addEventListener('change',async e=>{
-    if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';selectedCompetition='';browserAgeGroup='';await render()}
+    if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';await render()}
     else if(e.target?.id==='media-browse-match'){selectedFixtureId=e.target.value;await render()}
     else if(e.target?.id==='media-video-age'){const s=root.querySelector('#media-video-fixture');if(s){s.value='';s.disabled=!e.target.value;s.innerHTML='<option value="">'+(e.target.value?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(e.target.value)}}
     else if(e.target?.id==='media-photo-age'){photoAgeGroup=e.target.value;photoFixtureId='';const s=root.querySelector('#media-photo-fixture');if(s){s.disabled=!photoAgeGroup;s.innerHTML='<option value="">'+(photoAgeGroup?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(photoAgeGroup)}}
@@ -164,7 +164,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
       if(a==='filter-type'){activeType=b.dataset.type||'all';root.innerHTML=markup()}
       else if(a==='browser-home'){selectedYear='';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedAgeGroup='all';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='browser-age'){browserAgeGroup=b.dataset.age||'';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-team'||a==='browser-team'){browserTeam=b.dataset.team||'';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-round'){selectedRound=b.dataset.round||'';selectedFixtureId='';root.innerHTML=markup()}
