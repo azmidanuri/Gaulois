@@ -3,7 +3,7 @@ import './media.css'
 const AGE_GROUPS = ['U8','U9','U10','U11','U12','U15']
 
 export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlayers,getTeams,canManage,header,backButton,icon,esc,showMessage}) {
-  let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', activeType='all', editingVideo=null, loading=false
+  let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', photoAgeGroup='', photoFixtureId='', activeType='all', editingVideo=null, loading=false
   const isAdmin=()=>getProfile()?.role==='admin'
   const canEdit=()=>Boolean(canManage?.())
   const allowedGroups=()=>isAdmin()?AGE_GROUPS:[...new Set((getVisiblePlayers?.()||[]).map(p=>p.age_group).filter(g=>AGE_GROUPS.includes(g)))]
@@ -11,6 +11,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   const fixtureFor=id=>fixtures.find(f=>String(f.id)===String(id))
   const videoAge=v=>v.age_group||v.team_name||''
   const ageOptions=()=>['<option value="all">All age groups</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selectedAgeGroup===g?'selected':''}>${g}</option>`)].join('')
+  const uploadAgeOptions=(selected='')=>['<option value="">Select age group</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selected===g?'selected':''}>${g}</option>`)].join('')
 
   async function loadFixtures(){
     let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,is_published').in('age_group',AGE_GROUPS).order('fixture_date',{ascending:false})
@@ -19,6 +20,9 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     const groups=new Set(allowedGroups())
     fixtures=(data||[]).filter(f=>groups.has(f.age_group))
     if(selectedFixtureId&&!fixtures.some(f=>String(f.id)===String(selectedFixtureId)))selectedFixtureId=''
+    const selected=fixtureFor(selectedFixtureId)
+    if(selected){photoAgeGroup=selected.age_group;photoFixtureId=String(selected.id)}
+    if(photoFixtureId&&!fixtures.some(f=>String(f.id)===String(photoFixtureId)))photoFixtureId=''
   }
   async function loadPhotos(){
     let q=supabase.from('media_assets').select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)').order('created_at',{ascending:false})
@@ -37,14 +41,14 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   function fixtureOptions(group='',selected=''){return fixtures.filter(f=>!group||f.age_group===group).map(f=>`<option value="${esc(f.id)}" ${String(f.id)===String(selected)?'selected':''}>${esc(fixtureLabel(f))}</option>`).join('')}
   function videoForm(){
     if(!canEdit())return ''
-    const v=editingVideo||{},group=v.age_group||v.team_name||(selectedAgeGroup!=='all'?selectedAgeGroup:''),fid=v.fixture_id||''
+    const v=editingVideo||{},fid=v.fixture_id||'',linkedFixture=fixtureFor(fid),group=v.age_group||v.team_name||linkedFixture?.age_group||(selectedAgeGroup!=='all'?selectedAgeGroup:'')
     return `<section class="media-admin-panel">
       <div class="media-panel-heading"><div><strong>${editingVideo?'Edit existing video':'Add a Veo video'}</strong><p>Existing Veo links can be assigned to an age group and matchday without uploading again.</p></div>${editingVideo?'<button type="button" class="secondary-btn" data-media-action="cancel-video">Cancel</button>':''}</div>
       <form id="media-video-form">
         <label>Video title<input name="title" maxlength="120" required value="${esc(v.title||'')}" placeholder="e.g. U12 vs Geylang International"></label>
         <div class="media-form-grid">
           <label>Age group<select id="media-video-age" name="age_group" required><option value="">Select age group</option>${AGE_GROUPS.filter(g=>isAdmin()||allowedGroups().includes(g)).map(g=>`<option value="${g}" ${g===group?'selected':''}>${g}</option>`).join('')}</select></label>
-          <label>Matchday / fixture<select id="media-video-fixture" name="fixture_id" required><option value="">Select matchday</option>${fixtureOptions(group,fid)}</select></label>
+          <label>Matchday / fixture<select id="media-video-fixture" name="fixture_id" required ${group?'':'disabled'}><option value="">${group?'Select fixture':'Select age group first'}</option>${fixtureOptions(group,fid)}</select></label>
           <label>Video type<select name="video_type"><option value="match" ${(v.video_type||'match')==='match'?'selected':''}>Full match</option><option value="training" ${v.video_type==='training'?'selected':''}>Training</option><option value="clip" ${v.video_type==='clip'?'selected':''}>Highlight / clip</option></select></label>
           <label>Recording date<input name="recorded_on" type="date" required value="${esc(v.recorded_on||'')}"></label>
         </div>
@@ -74,7 +78,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
       <div class="media-type-tabs"><button class="${activeType==='all'?'active':''}" data-media-action="filter-type" data-type="all">All media</button><button class="${activeType==='photos'?'active':''}" data-media-action="filter-type" data-type="photos">Photos</button><button class="${activeType==='videos'?'active':''}" data-media-action="filter-type" data-type="videos">Videos</button></div>
       ${selected?`<p class="media-selected-match">${esc(fixtureLabel(selected))}</p>`:''}
       ${canEdit()?videoForm():''}
-      ${isAdmin()?`<section class="media-admin-panel"><strong>Connect a private Google Drive match folder</strong><p>Choose a fixture in any supported age group. New photos stay hidden until published. Each match folder must be inside its age-group folder under the configured Matches root.</p><label>Fixture<select id="media-photo-match"><option value="">Choose a fixture</option>${fixtures.map(f=>`<option value="${esc(f.id)}">${esc(fixtureLabel(f))}</option>`).join('')}</select></label><label>Google Drive folder link<input id="media-drive-folder" type="url" placeholder="https://drive.google.com/drive/folders/…"></label><button class="primary-btn" data-media-action="sync-photos">Sync photos</button></section>`:''}
+      ${isAdmin()?`<section class="media-admin-panel"><strong>Connect a private Google Drive match folder</strong><p>Select the age group first, then choose the fixture. New photos stay hidden until published. Each match folder must be inside its age-group folder under the configured Matches root.</p><label>Step 1 · Age group<select id="media-photo-age">${uploadAgeOptions(photoAgeGroup)}</select></label><label>Step 2 · Fixture<select id="media-photo-fixture" ${photoAgeGroup?'':'disabled'}><option value="">${photoAgeGroup?'Select fixture':'Select age group first'}</option>${fixtureOptions(photoAgeGroup,photoFixtureId)}</select></label><label>Google Drive folder link<input id="media-drive-folder" type="url" placeholder="https://drive.google.com/drive/folders/…"></label><button class="primary-btn" data-media-action="sync-photos">Sync photos</button></section>`:''}
       ${loading?'<div class="empty-state">Loading academy media…</div>':total?`<div class="media-grid">${ps.map(photoCard).join('')}${vs.map(videoCard).join('')}</div>`:'<div class="empty-state"><h3>No media found</h3><p>Published photos and videos for your linked academy teams will appear here.</p></div>'}
     </main>`
   }
@@ -96,7 +100,9 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   root.addEventListener('change',async e=>{
     if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';await render()}
     else if(e.target?.id==='media-browse-match'){selectedFixtureId=e.target.value;await render()}
-    else if(e.target?.id==='media-video-age'){const s=root.querySelector('#media-video-fixture');if(s)s.innerHTML='<option value="">Select matchday</option>'+fixtureOptions(e.target.value)}
+    else if(e.target?.id==='media-video-age'){const s=root.querySelector('#media-video-fixture');if(s){s.value='';s.disabled=!e.target.value;s.innerHTML='<option value="">'+(e.target.value?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(e.target.value)}}
+    else if(e.target?.id==='media-photo-age'){photoAgeGroup=e.target.value;photoFixtureId='';const s=root.querySelector('#media-photo-fixture');if(s){s.disabled=!photoAgeGroup;s.innerHTML='<option value="">'+(photoAgeGroup?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(photoAgeGroup)}}
+    else if(e.target?.id==='media-photo-fixture'){photoFixtureId=e.target.value}
   })
   root.addEventListener('submit',async e=>{if(e.target?.id==='media-video-form')try{await saveVideo(e)}catch(err){showMessage(err.message||'The video could not be saved.')}})
   root.addEventListener('click',async e=>{
@@ -107,10 +113,10 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
       else if(a==='cancel-video'){editingVideo=null;root.innerHTML=markup()}
       else if(a==='edit-video'){if(!canEdit())return;editingVideo=videos.find(v=>String(v.id)===String(b.dataset.id))||null;if(editingVideo){selectedAgeGroup=videoAge(editingVideo);selectedFixtureId='';await loadFixtures()}root.innerHTML=markup()}
       else if(a==='delete-video'){if(!canEdit())return;const v=videos.find(x=>String(x.id)===String(b.dataset.id));if(!v||!confirm(`Delete "${v.title}" from Academy Media? The Veo recording itself will remain untouched.`))return;const {error}=await supabase.from('videos').delete().eq('id',v.id);if(error)throw error;showMessage('Video link removed from the portal. Veo recording untouched.');await render()}
-      else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-match')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim();if(!fid||!folder)throw new Error('Choose a fixture and paste its Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error)throw error;if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=fixtures.find(f=>String(f.id)===String(fid))?.age_group||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
+      else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-fixture')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim(),chosen=fixtureFor(fid);if(!photoAgeGroup||!fid||!chosen||chosen.age_group!==photoAgeGroup||!folder)throw new Error('Select an age group, its fixture, and paste the Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error)throw error;if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=fixtures.find(f=>String(f.id)===String(fid))?.age_group||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
       else if(a==='toggle-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item)return;const {error}=await supabase.from('media_assets').update({is_published:!item.is_published}).eq('id',item.id);if(error)throw error;await render()}
       else if(a==='remove-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item||!confirm(`Remove "${item.title}" from the portal? The Drive original remains untouched.`))return;const {error}=await supabase.from('media_assets').delete().eq('id',item.id);if(error)throw error;await render()}
     }catch(err){showMessage(err.message||'Media action failed.');if(a==='sync-photos')await render()}
   })
-  return {render,setFixture(id){selectedFixtureId=String(id||'')}}
+  return {render,setFixture(id){selectedFixtureId=String(id||'');photoFixtureId=selectedFixtureId}}
 }
