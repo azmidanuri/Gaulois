@@ -6,7 +6,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', photoAgeGroup='', photoFixtureId='', activeType='all', editingVideo=null, loading=false, selectedYear='', selectedCompetition='', browserAgeGroup='', browserTeam='', selectedRound=''
   const isAdmin=()=>getProfile()?.role==='admin'
   const canEdit=()=>Boolean(canManage?.())
-  const groupOf=value=>{const s=String(value||'').trim().toUpperCase();const m=s.match(/^(U(?:8|9|10|11|12|15))(?:\\b|[\\s_-])/);return m?m[1]:(AGE_GROUPS.includes(s)?s:'')};
+  const groupOf=value=>{const s=String(value||'').trim().toUpperCase();const m=s.match(/^(U(?:8|9|10|11|12|15))(?:\b|[\s_-])/);return m?m[1]:(AGE_GROUPS.includes(s)?s:'')};
   const allowedGroups=()=>isAdmin()?AGE_GROUPS:[...new Set((getVisiblePlayers?.()||[]).map(p=>groupOf(p.age_group)).filter(Boolean))];
   const allowedTeams=()=>isAdmin()?(getTeams?.()||[]).filter(t=>t.is_active!==false).map(t=>t.name):[...new Set((getVisiblePlayers?.()||[]).map(p=>p.age_group).filter(Boolean))];
   const teamLabel=f=>String(f.age_group||'Team not assigned').trim();
