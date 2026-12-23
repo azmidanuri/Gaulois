@@ -1,0 +1,4 @@
+project_id = "fjgoxseimloawwjorxmb"
+
+[functions.u12-drive-media]
+verify_jwt = false
