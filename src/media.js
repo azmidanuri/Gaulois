@@ -17,7 +17,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   const uploadAgeOptions=(selected='')=>['<option value="">Select age group</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selected===g?'selected':''}>${g}</option>`)].join('')
 
   async function loadFixtures(){
-    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,syl_competition_id,season,is_published').order('fixture_date',{ascending:false})
+    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,syl_competition_id,round,is_published').order('fixture_date',{ascending:false})
     if(!isAdmin()) q=q.eq('is_published',true)
     const {data,error}=await q;if(error)throw error
     const groups=new Set(allowedGroups()),teams=new Set(allowedTeams())
