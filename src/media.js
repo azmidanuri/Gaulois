@@ -186,11 +186,14 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
         return
       }
     }
-    const placeholder=document.createElement('div')
+    const placeholder=document.createElement(fixtureId?'span':'div')
     placeholder.className=fixtureId?'media-fixture-thumb media-fixture-thumb-empty':'media-image-placeholder'
     placeholder.textContent='Photo preview unavailable'
-    img.closest('a')?.replaceWith(placeholder)
-    if(!img.closest('a'))img.replaceWith(placeholder)
+    const link=img.closest('a')
+    const thumb=img.closest('.media-fixture-thumb')
+    if(link)link.replaceWith(placeholder)
+    else if(thumb)thumb.replaceWith(placeholder)
+    else img.replaceWith(placeholder)
   },true)
   root.addEventListener('change',async e=>{
     if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedSeason='';await render()}
