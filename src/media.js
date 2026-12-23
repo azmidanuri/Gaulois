@@ -3,10 +3,13 @@ import './media.css'
 const AGE_GROUPS = ['U8','U9','U10','U11','U12','U15']
 
 export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlayers,getTeams,canManage,header,backButton,icon,esc,showMessage}) {
-  let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', photoAgeGroup='', photoFixtureId='', activeType='all', editingVideo=null, loading=false, selectedYear='', selectedCompetition='', browserAgeGroup='', selectedRound=''
+  let fixtures=[], photos=[], videos=[], selectedAgeGroup='all', selectedFixtureId='', photoAgeGroup='', photoFixtureId='', activeType='all', editingVideo=null, loading=false, selectedYear='', selectedCompetition='', browserAgeGroup='', browserTeam='', selectedRound=''
   const isAdmin=()=>getProfile()?.role==='admin'
   const canEdit=()=>Boolean(canManage?.())
-  const allowedGroups=()=>isAdmin()?AGE_GROUPS:[...new Set((getVisiblePlayers?.()||[]).map(p=>p.age_group).filter(g=>AGE_GROUPS.includes(g)))]
+  const groupOf=value=>{const s=String(value||'').trim().toUpperCase();const m=s.match(/^(U(?:8|9|10|11|12|15))(?:\b|[\s_-])/);return m?m[1]:(AGE_GROUPS.includes(s)?s:'')};
+  const allowedGroups=()=>isAdmin()?AGE_GROUPS:[...new Set((getVisiblePlayers?.()||[]).map(p=>groupOf(p.age_group)).filter(Boolean))];
+  const allowedTeams=()=>isAdmin()?(getTeams?.()||[]).filter(t=>t.is_active!==false).map(t=>t.name):[...new Set((getVisiblePlayers?.()||[]).map(p=>p.age_group).filter(Boolean))];
+  const teamLabel=f=>String(f.age_group||'Team not assigned').trim();
   const fixtureLabel=f=>{const d=f.fixture_date?new Date(f.fixture_date+'T00:00:00').toLocaleDateString('en-SG',{day:'numeric',month:'short',year:'numeric'}):'Date TBC';return `${f.age_group} · ${d} · Gaulois Aerion Academy vs ${f.opponent}`}
   const fixtureFor=id=>fixtures.find(f=>String(f.id)===String(id))
   const videoAge=v=>v.age_group||v.team_name||''
@@ -14,31 +17,31 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   const uploadAgeOptions=(selected='')=>['<option value="">Select age group</option>',...AGE_GROUPS.filter(g=>allowedGroups().includes(g)).map(g=>`<option value="${g}" ${selected===g?'selected':''}>${g}</option>`)].join('')
 
   async function loadFixtures(){
-    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,syl_competition_id,round,is_published').in('age_group',AGE_GROUPS).order('fixture_date',{ascending:false})
+    let q=supabase.from('fixtures').select('id,age_group,opponent,fixture_date,home_away,home_score,away_score,competition,syl_competition_id,round,is_published').order('fixture_date',{ascending:false})
     if(!isAdmin()) q=q.eq('is_published',true)
     const {data,error}=await q;if(error)throw error
-    const groups=new Set(allowedGroups())
-    fixtures=(data||[]).filter(f=>groups.has(f.age_group))
+    const groups=new Set(allowedGroups()),teams=new Set(allowedTeams())
+    fixtures=(data||[]).filter(f=>groups.has(groupOf(f.age_group))&&(isAdmin()||teams.has(f.age_group)))
     if(selectedFixtureId&&!fixtures.some(f=>String(f.id)===String(selectedFixtureId)))selectedFixtureId=''
     const selected=fixtureFor(selectedFixtureId)
-    if(selected){photoAgeGroup=selected.age_group;photoFixtureId=String(selected.id)}
+    if(selected){photoAgeGroup=groupOf(selected.age_group);photoFixtureId=String(selected.id)}
     if(photoFixtureId&&!fixtures.some(f=>String(f.id)===String(photoFixtureId)))photoFixtureId=''
   }
   async function loadPhotos(){
     let q=supabase.from('media_assets').select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)').order('created_at',{ascending:false})
     if(selectedFixtureId&&!isAdmin())q=q.eq('fixture_id',selectedFixtureId)
     const {data,error}=await q;if(error)throw error
-    const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(a.fixtures.age_group)&&(isAdmin()||selectedAgeGroup==='all'||a.fixtures.age_group===selectedAgeGroup))
+    const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(groupOf(a.fixtures.age_group))&&(isAdmin()||allowedTeams().includes(a.fixtures.age_group))&&(isAdmin()||selectedAgeGroup==='all'||groupOf(a.fixtures.age_group)===selectedAgeGroup))
     photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});return {...a,imageUrl:e||d?.error?null:d?.image_url||null}}))
   }
   async function loadVideos(){
     const {data,error}=await supabase.from('videos').select('*').order('recorded_on',{ascending:false}).order('created_at',{ascending:false})
     if(error)throw error
     const groups=new Set(allowedGroups())
-    videos=(data||[]).filter(v=>groups.has(videoAge(v))&&(isAdmin()||selectedAgeGroup==='all'||videoAge(v)===selectedAgeGroup)&&(!selectedFixtureId||isAdmin()||String(v.fixture_id||'')===String(selectedFixtureId)))
+    videos=(data||[]).filter(v=>groups.has(groupOf(videoAge(v)))&&(isAdmin()||(allowedTeams().includes(fixtureFor(v.fixture_id)?.age_group)))&&(isAdmin()||selectedAgeGroup==='all'||groupOf(videoAge(v))===selectedAgeGroup)&&(!selectedFixtureId||isAdmin()||String(v.fixture_id||'')===String(selectedFixtureId)))
   }
   async function loadAll(){await loadFixtures();await Promise.all([loadPhotos(),loadVideos()])}
-  function fixtureOptions(group='',selected=''){return fixtures.filter(f=>!group||f.age_group===group).map(f=>`<option value="${esc(f.id)}" ${String(f.id)===String(selected)?'selected':''}>${esc(fixtureLabel(f))}</option>`).join('')}
+  function fixtureOptions(group='',selected=''){return fixtures.filter(f=>!group||groupOf(f.age_group)===group).map(f=>`<option value="${esc(f.id)}" ${String(f.id)===String(selected)?'selected':''}>${esc(fixtureLabel(f))}</option>`).join('')}
   function videoForm(){
     if(!canEdit())return ''
     const v=editingVideo||{},fid=v.fixture_id||'',linkedFixture=fixtureFor(fid),group=v.age_group||v.team_name||linkedFixture?.age_group||(selectedAgeGroup!=='all'?selectedAgeGroup:'')
@@ -72,8 +75,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   }
   function hierarchyMarkup(){
     const competitionName=f=>{
-      const raw=String(f.competition||'').trim();
-      const key=raw.toLowerCase().replace(/[^a-z0-9]/g,'');
+      const raw=String(f.competition||'').trim(),key=raw.toLowerCase().replace(/[^a-z0-9]/g,'');
       if(f.syl_competition_id||key==='syl'||key.includes('syl')||key.includes('singaporeyouthleague'))return 'SYL';
       if(key==='singacup')return 'SingaCup';
       if(key.includes('maximelitejohor')||key.includes('maximeelitejohor')||key.includes('subwaymaximelitejohor'))return 'Maxime Elite Johor';
@@ -84,36 +86,38 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     const allowedCompetitions=['SYL','SingaCup','Maxime Elite Johor'];
     const relevant=fixtures.filter(f=>allowedCompetitions.includes(competitionName(f)));
     const years=Array.from(new Set(relevant.map(yearOf))).sort((a,b)=>b.localeCompare(a));
-    const competitions=allowedCompetitions.filter(c=>relevant.some(f=>competitionName(f)===c&&yearOf(f)===selectedYear));
-    const ageGroups=AGE_GROUPS.filter(g=>relevant.some(f=>f.age_group===g&&competitionName(f)===selectedCompetition&&yearOf(f)===selectedYear));
-    const scoped=relevant.filter(f=>yearOf(f)===selectedYear&&competitionName(f)===selectedCompetition&&f.age_group===browserAgeGroup);
-    const rounds=Array.from(new Set(scoped.map(roundOf))).sort((a,b)=>{
-      if(a==='Unassigned round')return 1;if(b==='Unassigned round')return -1;
-      return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
-    });
+    const competitions=allowedCompetitions.filter(x=>relevant.some(f=>competitionName(f)===x&&yearOf(f)===selectedYear));
+    const ageGroups=AGE_GROUPS.filter(g=>relevant.some(f=>groupOf(f.age_group)===g&&competitionName(f)===selectedCompetition&&yearOf(f)===selectedYear));
+    const ageScoped=relevant.filter(f=>yearOf(f)===selectedYear&&competitionName(f)===selectedCompetition&&groupOf(f.age_group)===browserAgeGroup);
+    const teamNames=Array.from(new Set(ageScoped.map(teamLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
+    const scoped=ageScoped.filter(f=>teamLabel(f)===browserTeam);
+    const rounds=Array.from(new Set(scoped.map(roundOf))).sort((a,b)=>a==='Unassigned round'?1:b==='Unassigned round'?-1:a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));
     const visible=scoped.filter(f=>roundOf(f)===selectedRound);
     const countFor=id=>photos.filter(p=>String(p.fixture_id)===String(id)).length+videos.filter(v=>String(v.fixture_id||'')===String(id)).length;
     const totalFor=fs=>fs.reduce((n,f)=>n+countFor(f.id),0);
     let cards='',heading='',subheading='',step='';
     if(!selectedYear){
-      step='STEP 1 OF 5';heading='Choose a year';subheading='Browse academy media by season. Newest years appear first.';
+      step='STEP 1 OF 6';heading='Choose a year';subheading='Browse academy media by season. Newest years appear first.';
       cards=years.map(y=>{const fs=relevant.filter(f=>yearOf(f)===y);return '<button class="media-browser-card media-year-card" data-media-action="open-year" data-year="'+esc(y)+'"><span class="media-browser-card-top"><span class="media-year-mark">'+esc(y)+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+esc(y)+' Season</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse competitions <span>→</span></span></button>'}).join('');
     }else if(!selectedCompetition){
-      step='STEP 2 OF 5';heading='Choose a competition';subheading='Season: '+esc(selectedYear)+'. Select a competition to browse its age groups.';
-      cards=competitions.map(c=>{const fs=relevant.filter(f=>competitionName(f)===c&&yearOf(f)===selectedYear);return '<button class="media-browser-card media-competition-card" data-media-action="open-competition" data-competition="'+esc(c)+'"><span class="media-browser-card-top"><span class="media-browser-icon">'+icon('trophy',24)+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+esc(c)+'</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse age groups <span>→</span></span></button>'}).join('');
+      step='STEP 2 OF 6';heading='Choose a competition';subheading='Season: '+esc(selectedYear)+'. Select a competition to browse its age groups.';
+      cards=competitions.map(x=>{const fs=relevant.filter(f=>competitionName(f)===x&&yearOf(f)===selectedYear);return '<button class="media-browser-card media-competition-card" data-media-action="open-competition" data-competition="'+esc(x)+'"><span class="media-browser-card-top"><span class="media-browser-icon">'+icon('trophy',24)+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+esc(x)+'</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse age groups <span>→</span></span></button>'}).join('');
     }else if(!browserAgeGroup){
-      step='STEP 3 OF 5';heading='Choose an age group';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+'. Select an age group.';
-      cards=ageGroups.map(g=>{const fs=relevant.filter(f=>f.age_group===g&&competitionName(f)===selectedCompetition&&yearOf(f)===selectedYear);return '<button class="media-browser-card media-age-card" data-media-action="open-age" data-age="'+g+'"><span class="media-browser-card-top"><span class="media-age-mark">'+g+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+g+' Team</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse rounds <span>→</span></span></button>'}).join('');
+      step='STEP 3 OF 6';heading='Choose an age group';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+'. Select an age group.';
+      cards=ageGroups.map(g=>{const fs=relevant.filter(f=>groupOf(f.age_group)===g&&competitionName(f)===selectedCompetition&&yearOf(f)===selectedYear);return '<button class="media-browser-card media-age-card" data-media-action="open-age" data-age="'+g+'"><span class="media-browser-card-top"><span class="media-age-mark">'+g+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+g+'</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse teams <span>→</span></span></button>'}).join('');
+    }else if(!browserTeam){
+      step='STEP 4 OF 6';heading='Choose a team';subheading=esc(browserAgeGroup)+' · '+esc(selectedCompetition)+' · '+esc(selectedYear)+'. Teams remain separate.';
+      cards=teamNames.map(t=>{const fs=ageScoped.filter(f=>teamLabel(f)===t);return '<button class="media-browser-card media-age-card" data-media-action="open-team" data-team="'+esc(t)+'"><span class="media-browser-card-top"><span class="media-age-mark">'+esc(browserAgeGroup)+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+esc(t)+'</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse rounds <span>→</span></span></button>'}).join('');
     }else if(!selectedRound){
-      step='STEP 4 OF 5';heading='Choose a round';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+' · '+esc(browserAgeGroup)+'. Select a round or tournament stage.';
+      step='STEP 5 OF 6';heading='Choose a round / stage';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+' · '+esc(browserTeam)+'. Use the exact round / stage headings from the standings.';
       cards=rounds.map(r=>{const fs=scoped.filter(f=>roundOf(f)===r);return '<button class="media-browser-card media-round-card" data-media-action="open-round" data-round="'+esc(r)+'"><span class="media-browser-card-top"><span class="media-round-mark">'+icon('layers',23)+'</span><span class="media-browser-total">'+totalFor(fs)+'<small>MEDIA</small></span></span><strong>'+esc(r)+'</strong><small>'+fs.length+' match fixtures</small><span class="media-browser-arrow">Browse fixtures <span>→</span></span></button>'}).join('');
     }else{
-      step='STEP 5 OF 5';heading=esc(selectedRound)+' fixtures';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+' · '+esc(browserAgeGroup)+'. Choose a match to view its photos and videos.';
-      cards=visible.map(f=>{const date=f.fixture_date?new Date(f.fixture_date+'T00:00:00').toLocaleDateString('en-SG',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'Date TBC';const media=countFor(f.id);return '<div class="media-fixture-row"><button class="media-fixture-card" data-media-action="open-fixture" data-id="'+esc(f.id)+'"><span class="media-fixture-date">'+esc(date)+'</span><span class="media-fixture-main"><strong>Gaulois Aerion Academy</strong><span class="media-fixture-opponent">vs '+esc(f.opponent)+'</span><small>'+(f.home_score??'–')+' – '+(f.away_score??'–')+'</small></span><span class="media-fixture-count"><strong>'+media+'</strong><small>MEDIA</small></span><span class="media-fixture-chevron">›</span></button>'+(isAdmin()?'<div class="media-round-editor"><label>Round / stage<input type="text" maxlength="60" data-round-value="'+esc(f.id)+'" value="'+esc(f.round||'')+'" placeholder="e.g. Group Stage, Quarter-final, Matchday 3"></label><button class="secondary-btn" data-media-action="save-round" data-id="'+esc(f.id)+'">Save</button></div>':'')+'</div>'}).join('');
+      step='STEP 6 OF 6';heading=esc(selectedRound)+' fixtures';subheading=esc(selectedCompetition)+' · '+esc(selectedYear)+' · '+esc(browserTeam)+'. Choose a match to view its photos and videos.';
+      cards=visible.map(f=>{const date=f.fixture_date?new Date(f.fixture_date+'T00:00:00').toLocaleDateString('en-SG',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'Date TBC';const media=countFor(f.id);return '<div class="media-fixture-row"><button class="media-fixture-card" data-media-action="open-fixture" data-id="'+esc(f.id)+'"><span class="media-fixture-date">'+esc(date)+'</span><span class="media-fixture-main"><strong>Gaulois Aerion Academy</strong><span class="media-fixture-opponent">vs '+esc(f.opponent)+'</span><small>'+(f.home_score??'–')+' – '+(f.away_score??'–')+'</small></span><span class="media-fixture-count"><strong>'+media+'</strong><small>MEDIA</small></span><span class="media-fixture-chevron">›</span></button>'+(isAdmin()?'<div class="media-round-editor"><label>Round / stage<input type="text" maxlength="60" data-round-value="'+esc(f.id)+'" value="'+esc(f.round||'')+'" placeholder="Enter exact standings round / stage heading"></label><button class="secondary-btn" data-media-action="save-round" data-id="'+esc(f.id)+'">Save</button></div>':'')+'</div>'}).join('');
     }
-    const crumbs='<nav class="media-browser-crumb"><button data-media-action="browser-home" class="'+(!selectedYear?'current':'')+'">Years</button>'+(selectedYear?'<span>›</span><button data-media-action="browser-year" data-year="'+esc(selectedYear)+'" class="'+(!selectedCompetition?'current':'')+'">'+esc(selectedYear)+'</button>':'')+(selectedCompetition?'<span>›</span><button data-media-action="browser-competition" data-competition="'+esc(selectedCompetition)+'" class="'+(!browserAgeGroup?'current':'')+'">'+esc(selectedCompetition)+'</button>':'')+(browserAgeGroup?'<span>›</span><button data-media-action="browser-age" data-age="'+esc(browserAgeGroup)+'" class="'+(!selectedRound?'current':'')+'">'+esc(browserAgeGroup)+'</button>':'')+(selectedRound?'<span>›</span><strong>'+esc(selectedRound)+'</strong>':'')+'</nav>';
-    const content=cards?'<div class="'+(selectedRound?'media-fixture-list':'media-browser-grid')+'">'+cards+'</div>':'<div class="media-browser-empty"><span>'+icon('folder-open',28)+'</span><strong>Nothing here yet</strong><p>No '+(!selectedYear?'years':!selectedCompetition?'competitions':!browserAgeGroup?'age groups':!selectedRound?'rounds':'fixtures')+' are available in this section.</p></div>';
-    return header()+'<main class="container media-page media-library-page">'+backButton()+'<div class="media-library-heading"><div><span class="media-library-eyebrow">GAULOIS AERION ACADEMY</span><h2>'+icon('images',25)+' Media Library</h2><p>Browse photos and videos by year, competition, age group and round.</p></div><div class="media-library-total"><strong>'+(photos.length+videos.length)+'</strong><span>MEDIA ITEMS</span></div></div>'+crumbs+'<section class="media-browser-section"><div class="media-browser-section-heading"><div><span class="media-browser-step">'+step+'</span><h3>'+heading+'</h3><p>'+subheading+'</p></div></div>'+content+'</section></main>';
+    const crumbs='<nav class="media-browser-crumb"><button data-media-action="browser-home" class="'+(!selectedYear?'current':'')+'">Years</button>'+(selectedYear?'<span>›</span><button data-media-action="browser-year" data-year="'+esc(selectedYear)+'" class="'+(!selectedCompetition?'current':'')+'">'+esc(selectedYear)+'</button>':'')+(selectedCompetition?'<span>›</span><button data-media-action="browser-competition" data-competition="'+esc(selectedCompetition)+'" class="'+(!browserAgeGroup?'current':'')+'">'+esc(selectedCompetition)+'</button>':'')+(browserAgeGroup?'<span>›</span><button data-media-action="browser-age" data-age="'+esc(browserAgeGroup)+'" class="'+(!browserTeam?'current':'')+'">'+esc(browserAgeGroup)+'</button>':'')+(browserTeam?'<span>›</span><button data-media-action="browser-team" data-team="'+esc(browserTeam)+'" class="'+(!selectedRound?'current':'')+'">'+esc(browserTeam)+'</button>':'')+(selectedRound?'<span>›</span><strong>'+esc(selectedRound)+'</strong>':'')+'</nav>';
+    const content=cards?'<div class="'+(selectedRound?'media-fixture-list':'media-browser-grid')+'">'+cards+'</div>':'<div class="media-browser-empty"><span>'+icon('folder-open',28)+'</span><strong>Nothing here yet</strong><p>No '+(!selectedYear?'years':!selectedCompetition?'competitions':!browserAgeGroup?'age groups':!browserTeam?'teams':!selectedRound?'rounds':'fixtures')+' are available in this section.</p></div>';
+    return header()+'<main class="container media-page media-library-page">'+backButton()+'<div class="media-library-heading"><div><span class="media-library-eyebrow">GAULOIS AERION ACADEMY</span><h2>'+icon('images',25)+' Media Library</h2><p>Browse photos and videos by year, competition, age group, team and round.</p></div><div class="media-library-total"><strong>'+(photos.length+videos.length)+'</strong><span>MEDIA ITEMS</span></div></div>'+crumbs+'<section class="media-browser-section"><div class="media-browser-section-heading"><div><span class="media-browser-step">'+step+'</span><h3>'+heading+'</h3><p>'+subheading+'</p></div></div>'+content+'</section></main>';
   }
   function markup(){
     if(isAdmin()&&!selectedFixtureId)return hierarchyMarkup();
@@ -137,16 +141,16 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     try{parsed=new URL(url)}catch{throw new Error('Enter a valid Veo share link.')}
     if(parsed.protocol!=='https:')throw new Error('The video link must use HTTPS.')
     const age=String(d.get('age_group')||''),fid=String(d.get('fixture_id')||''),fixture=fixtureFor(fid)
-    if(!AGE_GROUPS.includes(age)||!fid||!fixture||fixture.age_group!==age)throw new Error('Choose a matchday belonging to the selected age group.')
+    if(!AGE_GROUPS.includes(age)||!fid||!fixture||groupOf(fixture.age_group)!==age)throw new Error('Choose a matchday belonging to the selected age group.')
     if(getProfile()?.role==='coach'&&!allowedGroups().includes(age))throw new Error('You can only manage media for your assigned teams.')
-    const payload={title:String(d.get('title')||'').trim(),team_name:age,age_group:age,fixture_id:fid,video_type:String(d.get('video_type')||'match'),recorded_on:String(d.get('recorded_on')||''),video_url:url,description:String(d.get('description')||'').trim()||null}
+    const payload={title:String(d.get('title')||'').trim(),team_name:fixture.age_group,age_group:age,fixture_id:fid,video_type:String(d.get('video_type')||'match'),recorded_on:String(d.get('recorded_on')||''),video_url:url,description:String(d.get('description')||'').trim()||null}
     if(!payload.title||!payload.recorded_on)throw new Error('Complete the video title and recording date.')
     const result=editingVideo?await supabase.from('videos').update(payload).eq('id',editingVideo.id):await supabase.from('videos').insert({...payload,created_by:getUser()?.id})
     if(result.error)throw result.error
     editingVideo=null;showMessage('Video saved with its age group and matchday assignment.');await render()
   }
   root.addEventListener('change',async e=>{
-    if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';selectedCompetition='';browserAgeGroup='';await render()}
+    if(e.target?.id==='media-age-filter'){selectedAgeGroup=e.target.value;selectedFixtureId='';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';await render()}
     else if(e.target?.id==='media-browse-match'){selectedFixtureId=e.target.value;await render()}
     else if(e.target?.id==='media-video-age'){const s=root.querySelector('#media-video-fixture');if(s){s.value='';s.disabled=!e.target.value;s.innerHTML='<option value="">'+(e.target.value?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(e.target.value)}}
     else if(e.target?.id==='media-photo-age'){photoAgeGroup=e.target.value;photoFixtureId='';const s=root.querySelector('#media-photo-fixture');if(s){s.disabled=!photoAgeGroup;s.innerHTML='<option value="">'+(photoAgeGroup?'Select fixture':'Select age group first')+'</option>'+fixtureOptions(photoAgeGroup)}}
@@ -158,21 +162,22 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     const a=b.dataset.mediaAction
     try{
       if(a==='filter-type'){activeType=b.dataset.type||'all';root.innerHTML=markup()}
-      else if(a==='browser-home'){selectedYear='';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedAgeGroup='all';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='open-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='browser-age'){browserAgeGroup=b.dataset.age||'';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-home'){selectedYear='';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedAgeGroup='all';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-year'){selectedYear=b.dataset.year||'';selectedCompetition='';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='browser-age'){browserAgeGroup=b.dataset.age||'';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-team'||a==='browser-team'){browserTeam=b.dataset.team||'';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='open-round'){selectedRound=b.dataset.round||'';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='browser-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='open-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
-      else if(a==='open-age'){browserAgeGroup=b.dataset.age||'';selectedAgeGroup=browserAgeGroup;selectedRound='';root.innerHTML=markup()}
+      else if(a==='browser-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-competition'){selectedCompetition=b.dataset.competition||'';browserAgeGroup='';browserTeam='';selectedRound='';selectedFixtureId='';root.innerHTML=markup()}
+      else if(a==='open-age'){browserAgeGroup=b.dataset.age||'';browserTeam='';selectedAgeGroup=browserAgeGroup;selectedRound='';root.innerHTML=markup()}
       else if(a==='open-fixture'){selectedFixtureId=b.dataset.id||'';photoFixtureId=selectedFixtureId;await render()}
       else if(a==='save-round'){if(!isAdmin())throw new Error('Only administrators can edit fixture rounds.');const id=b.dataset.id,value=root.querySelector('[data-round-value="'+CSS.escape(id)+'"]')?.value.trim()||null;const {error}=await supabase.from('fixtures').update({round:value}).eq('id',id);if(error)throw error;showMessage(value?'Round updated.':'Round cleared.');await render()}
       else if(a==='browser-back'){selectedFixtureId='';root.innerHTML=markup()}
       else if(a==='cancel-video'){editingVideo=null;root.innerHTML=markup()}
       else if(a==='edit-video'){if(!canEdit())return;editingVideo=videos.find(v=>String(v.id)===String(b.dataset.id))||null;if(editingVideo){selectedAgeGroup=videoAge(editingVideo);selectedFixtureId='';await loadFixtures()}root.innerHTML=markup()}
       else if(a==='delete-video'){if(!canEdit())return;const v=videos.find(x=>String(x.id)===String(b.dataset.id));if(!v||!confirm(`Delete "${v.title}" from Academy Media? The Veo recording itself will remain untouched.`))return;const {error}=await supabase.from('videos').delete().eq('id',v.id);if(error)throw error;showMessage('Video link removed from the portal. Veo recording untouched.');await render()}
-      else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-fixture')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim(),chosen=fixtureFor(fid);if(!photoAgeGroup||!fid||!chosen||chosen.age_group!==photoAgeGroup||!folder)throw new Error('Select an age group, its fixture, and paste the Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error){let detail='';try{const response=error.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();detail=payload?.error||payload?.message||''}}catch{}throw new Error(detail||error.message||'The photo sync request failed. Check the selected age-group folder and Google Drive permissions.')}if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=fixtures.find(f=>String(f.id)===String(fid))?.age_group||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
+      else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-fixture')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim(),chosen=fixtureFor(fid);if(!photoAgeGroup||!fid||!chosen||groupOf(chosen.age_group)!==photoAgeGroup||!folder)throw new Error('Select an age group, its fixture, and paste the Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error){let detail='';try{const response=error.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();detail=payload?.error||payload?.message||''}}catch{}throw new Error(detail||error.message||'The photo sync request failed. Check the selected age-group folder and Google Drive permissions.')}if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=groupOf(fixtures.find(f=>String(f.id)===String(fid))?.age_group)||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
       else if(a==='publish-all-photos'){if(!isAdmin())throw new Error('Only administrators can publish photos.');if(!selectedFixtureId)throw new Error('Select a matchday first.');const hidden=photos.filter(p=>!p.is_published);if(!hidden.length)return;if(!confirm(`Publish all ${hidden.length} hidden photos for this matchday to eligible parents?`))return;b.disabled=true;b.textContent='Publishing…';const {error}=await supabase.from('media_assets').update({is_published:true}).eq('fixture_id',selectedFixtureId).eq('is_published',false);if(error)throw error;showMessage(`Published ${hidden.length} photos for this matchday.`);await render()}
       else if(a==='toggle-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item)return;const {error}=await supabase.from('media_assets').update({is_published:!item.is_published}).eq('id',item.id);if(error)throw error;await render()}
       else if(a==='remove-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item||!confirm(`Remove "${item.title}" from the portal? The Drive original remains untouched.`))return;const {error}=await supabase.from('media_assets').delete().eq('id',item.id);if(error)throw error;await render()}
