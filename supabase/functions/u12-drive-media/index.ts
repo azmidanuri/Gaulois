@@ -238,15 +238,28 @@ Deno.serve(async (request) => {
     }
     let validFolder = false;
     if (matchesRoot) {
-      for (const parentId of folder.parents || []) {
+      // Walk the complete parent chain rather than requiring the age-group
+      // folder to be an immediate child of the configured root. This supports
+      // layouts such as Academy/Matches/U10/Match folder as well as
+      // Matches/U10/Match folder.
+      const pending = (folder.parents || []).map((id: string) => ({ id, foundAgeGroup: false }));
+      const visited = new Set<string>();
+      while (pending.length && !validFolder) {
+        const current = pending.shift()!;
+        if (visited.has(current.id)) continue;
+        visited.add(current.id);
         const parentResponse = await driveRequest(googleToken,
-          "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(parentId) + "?fields=id,name,mimeType,parents,trashed");
-        const ageFolder = await parentResponse.json();
-        if (ageFolder.mimeType === "application/vnd.google-apps.folder" &&
-            ageFolder.name === fixture.age_group && !ageFolder.trashed &&
-            (ageFolder.parents || []).includes(matchesRoot)) {
-          validFolder = true;
-          break;
+          "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(current.id) +
+          "?supportsAllDrives=true&fields=id,name,mimeType,parents,trashed");
+        const ancestor = await parentResponse.json();
+        if (ancestor.trashed || ancestor.mimeType !== "application/vnd.google-apps.folder") continue;
+        const foundAgeGroup = current.foundAgeGroup || ancestor.name === fixture.age_group;
+        if (current.id === matchesRoot) {
+          validFolder = foundAgeGroup;
+          continue;
+        }
+        for (const ancestorParentId of ancestor.parents || []) {
+          pending.push({ id: ancestorParentId, foundAgeGroup });
         }
       }
     }
