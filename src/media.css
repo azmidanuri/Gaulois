@@ -27,3 +27,23 @@
 .video-privacy-confirm input{width:17px!important;height:17px;min-height:17px;flex:0 0 auto;margin-top:1px}
 .video-privacy-note{color:#718096;font-size:11px;line-height:1.6}
 @media(max-width:600px){.media-toolbar{grid-template-columns:1fr}.media-form-grid{grid-template-columns:1fr}.media-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.media-card-body{padding:10px}.media-page-heading{align-items:flex-start}}
+
+.media-browser-crumb{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:18px 0;color:#94a3b8;font-size:13px}
+.media-browser-crumb button{border:0;background:transparent;color:#1764b2;font:inherit;font-weight:750;padding:4px 0}
+.media-browser-crumb strong{color:#102b50}
+.media-browser-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:18px 0 30px}
+.media-browser-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:175px;padding:19px;text-align:left;border:1px solid #dce4ef;border-radius:15px;background:#fff;color:#102b50;box-shadow:0 2px 8px rgba(16,43,80,.04);cursor:pointer}
+.media-browser-card:hover,.media-fixture-card:hover{border-color:#7aa9df;box-shadow:0 5px 18px rgba(16,43,80,.09)}
+.media-browser-icon{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;background:#eaf2fc;color:#175ca6}
+.media-browser-card strong{font-size:17px}
+.media-browser-card small{color:#64748b;font-size:12px}
+.media-browser-arrow{margin-top:auto;color:#1764b2;font-size:12px;font-weight:750}
+.media-fixture-list{display:grid;gap:10px;margin:18px 0 30px}
+.media-fixture-card{display:flex;align-items:center;gap:15px;width:100%;padding:15px;text-align:left;border:1px solid #dce4ef;border-radius:13px;background:#fff;color:#102b50;cursor:pointer}
+.media-fixture-date{min-width:76px;color:#64748b;font-size:12px}
+.media-fixture-main{display:grid;gap:5px;flex:1;min-width:0}
+.media-fixture-main strong{font-size:13px}
+.media-fixture-main small{color:#64748b;font-size:11px}
+.media-fixture-count{white-space:nowrap;color:#1764b2;font-size:11px;font-weight:750}
+.media-back-fixtures{margin:8px 0}
+@media(max-width:600px){.media-browser-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.media-browser-card{min-height:155px;padding:13px}.media-fixture-card{gap:8px;padding:11px}.media-fixture-date{min-width:60px;font-size:10px}.media-fixture-main strong{font-size:11px}.media-fixture-count{font-size:10px}}
