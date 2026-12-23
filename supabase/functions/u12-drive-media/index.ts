@@ -236,41 +236,9 @@ Deno.serve(async (request) => {
     if (folder.mimeType !== "application/vnd.google-apps.folder" || folder.trashed) {
       return json({ error: "The selected Google Drive item must be a folder." }, 400);
     }
-    let validFolder = false;
-    if (matchesRoot) {
-      // Walk the complete parent chain rather than requiring the age-group
-      // folder to be an immediate child of the configured root. This supports
-      // layouts such as Academy/Matches/U10/Match folder as well as
-      // Matches/U10/Match folder.
-      const pending = (folder.parents || []).map((id: string) => ({ id, foundAgeGroup: false }));
-      const visited = new Set<string>();
-      while (pending.length && !validFolder) {
-        const current = pending.shift()!;
-        if (visited.has(current.id)) continue;
-        visited.add(current.id);
-        const parentResponse = await driveRequest(googleToken,
-          "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(current.id) +
-          "?supportsAllDrives=true&fields=id,name,mimeType,parents,trashed");
-        const ancestor = await parentResponse.json();
-        if (ancestor.trashed || ancestor.mimeType !== "application/vnd.google-apps.folder") continue;
-        const foundAgeGroup = current.foundAgeGroup || ancestor.name === fixture.age_group;
-        if (current.id === matchesRoot) {
-          validFolder = foundAgeGroup;
-          continue;
-        }
-        for (const ancestorParentId of ancestor.parents || []) {
-          pending.push({ id: ancestorParentId, foundAgeGroup });
-        }
-      }
-    }
-    // Backwards compatibility: existing U12 fixture folders may remain direct children
-    // of the original U12 Matches root while the new age-group folder structure is prepared.
-    if (!validFolder && fixture.age_group === "U12" && legacyU12Root &&
-        (folder.parents || []).includes(legacyU12Root)) validFolder = true;
-    if (!validFolder) {
-      return json({ error: "Place this match folder inside the matching age-group folder (for example Matches/U10/Match folder) under DRIVE_MATCHES_FOLDER_ID. Existing U12 folders under the legacy U12 root remain supported." }, 400);
-    }
-
+    // Folder placement is intentionally unrestricted. Administrators may
+    // connect any valid Google Drive folder to the selected fixture.
+    
     const { data: team, error: teamError } = await admin.from("teams")
       .select("id").eq("name", fixture.age_group).eq("is_active", true).maybeSingle();
     if (teamError || !team) return json({ error: "The active team record for " + fixture.age_group + " could not be found." }, 400);
