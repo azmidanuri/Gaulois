@@ -97,3 +97,10 @@
 /* Year-first media library navigation */
 .media-year-mark{display:grid;place-items:center;min-width:68px;height:45px;padding:0 10px;border-radius:13px;background:#eaf2fc;color:#175ca6;font-size:18px;font-weight:850}
 .media-round-mark{display:grid;place-items:center;width:45px;height:45px;border-radius:13px;background:#eaf2fc;color:#175ca6}
+
+.media-fixture-row{display:grid;gap:6px}
+.media-round-editor{display:flex;align-items:end;gap:9px;padding:0 12px 10px;border:1px solid #dce5ef;border-top:0;border-radius:0 0 12px 12px;background:#f8fafc}
+.media-round-editor label{display:grid;gap:4px;flex:1;color:#64748b;font-size:10px;font-weight:750}
+.media-round-editor input{width:100%;min-height:34px;padding:6px 9px;border:1px solid #d4deea;border-radius:7px;background:#fff;color:#102b50;font:inherit;font-size:12px}
+.media-round-editor button{min-height:34px;padding:7px 12px}
+@media(max-width:600px){.media-round-editor{padding:0 8px 8px}.media-round-editor input{font-size:11px}}
