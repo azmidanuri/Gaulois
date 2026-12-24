@@ -2929,6 +2929,7 @@ function placeholderPage(title, iconName, message) {
 const tournamentPortal = initTournamentPortal({
   supabase,
   root,
+  getTeams: () => activeTeams(),
   getUser: () => user,
   getProfile: () => profile,
   canManage,
