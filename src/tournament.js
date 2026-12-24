@@ -135,7 +135,7 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
         <form id="tournament-create-form" class="tournament-form">
           ${field('Tournament name', 't-name', '', 'text', true)}
           ${field('Location / venue', 't-location')}
-          ${field('Start date', 't-start', '', 'date', true)}
+          ${field('Start date (optional for drafts)', 't-start', '', 'date')}
           ${field('End date', 't-end', '', 'date')}
           ${field('Registration deadline', 't-deadline', '', 'date')}
           <label>Description / information</label>
@@ -685,13 +685,15 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
 
     if (!payload.name) return showMessage('Enter a tournament name.')
 
-    if (payload.end_date && payload.end_date < payload.start_date) {
+    if (payload.status !== 'draft' && !payload.start_date) return showMessage('Enter a start date before publishing registration.')
+
+    if (payload.start_date && payload.end_date && payload.end_date < payload.start_date) {
       return showMessage('End date cannot be before start date.')
     }
 
     if (
       payload.registration_deadline &&
-      payload.registration_deadline > payload.start_date
+      payload.start_date && payload.registration_deadline > payload.start_date
     ) {
       return showMessage(
         'Registration deadline should be on or before the tournament start date.'
