@@ -123,7 +123,7 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
         </div>
         ${t.registration_deadline ? `<small class="muted">Registration deadline: ${formatDate(t.registration_deadline)}</small>` : ''}
         <button class="primary-btn tournament-open-btn" data-tournament-action="open" data-id="${t.id}">View tournament</button>
-        ${canManage() ? `<div class="tournament-admin-line"><span>${selected} selected</span><button class="secondary-btn" data-tournament-action="edit" data-id="${t.id}">Edit</button></div>` : ''}
+        ${canManage() ? `<div class="tournament-admin-line"><span>${selected} selected</span><div class="tournament-admin-actions"><button class="secondary-btn" data-tournament-action="edit" data-id="${t.id}">Edit</button><button class="delete-btn" data-tournament-action="delete" data-id="${t.id}">Delete tournament</button></div></div>` : ''}
       </article>`
   }
 
@@ -458,6 +458,39 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
 
       } else if (action === 'open') {
         sessionStorage.setItem('ga-tournament-open', id)
+        await renderTournamentPage()
+
+      } else if (action === 'delete') {
+        const tournament = tournaments.find(row => String(row.id) === String(id))
+        if (!tournament || !canManage()) return
+        const confirmed = confirm(
+          `Delete "${tournament.name}"? This permanently removes its registrations, squad selections, eligible age groups, itinerary record and announcements. This cannot be undone.`
+        )
+        if (!confirmed) return
+
+        const itinerary = itineraryFor(id)
+        const { error } = await supabase
+          .from('tournaments')
+          .delete()
+          .eq('id', id)
+
+        if (error) throw error
+
+        if (itinerary?.file_path) {
+          const { error: storageError } = await supabase.storage
+            .from(ITINERARY_BUCKET)
+            .remove([itinerary.file_path])
+          if (storageError) {
+            console.warn('Tournament deleted, but its itinerary PDF could not be removed:', storageError.message)
+            showMessage('Tournament deleted. Its old itinerary PDF could not be cleaned up.')
+          } else {
+            showMessage('Tournament deleted.')
+          }
+        } else {
+          showMessage('Tournament deleted.')
+        }
+
+        sessionStorage.removeItem('ga-tournament-open')
         await renderTournamentPage()
 
       } else if (action === 'edit') {
