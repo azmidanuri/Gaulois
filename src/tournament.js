@@ -726,10 +726,30 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
   }
 
   root.addEventListener('click', handleClick)
+  // Capture submit events at the app root so the form still works when the
+  // tournament page is re-rendered into #app.
   root.addEventListener('submit', async event => {
-    try { await handleSubmit(event) }
-    catch (error) { console.error('Tournament form submission failed:', error); showMessage(error.message || 'Tournament form could not be submitted.') }
-  })
+    const form = event.target
+    if (!form || !['tournament-create-form', 'tournament-itinerary-form', 'tournament-announcement-form'].includes(form.id)) return
+    event.preventDefault()
+    const submitButton = form.querySelector('button[type="submit"]')
+    const originalLabel = submitButton?.textContent
+    if (submitButton) {
+      submitButton.disabled = true
+      submitButton.textContent = 'Please wait…'
+    }
+    try {
+      await handleSubmit(event)
+    } catch (error) {
+      console.error('Tournament form submission failed:', error)
+      showMessage(error?.message || 'Tournament form could not be submitted.')
+    } finally {
+      if (submitButton?.isConnected) {
+        submitButton.disabled = false
+        submitButton.textContent = originalLabel || 'Submit'
+      }
+    }
+  }, true)
 
   return { renderTournamentPage }
 }
