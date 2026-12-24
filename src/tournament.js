@@ -1,7 +1,7 @@
 // Gaulois Aerion Academy — Tournament Portal
 // Loaded by src/main.js. Uses the existing Supabase client and portal helpers.
 
-export function initTournamentPortal({ supabase, root, getUser, getProfile, canManage, visiblePlayers, header, backButton, icon, esc, formatDate, showMessage }) {
+export function initTournamentPortal({ supabase, root, getTeams, getUser, getProfile, canManage, visiblePlayers, header, backButton, icon, esc, formatDate, showMessage }) {
   let tournaments = []
   let registrations = []
   let ageGroups = []
@@ -128,7 +128,7 @@ export function initTournamentPortal({ supabase, root, getUser, getProfile, canM
   }
 
   function staffCreateForm() {
-    const teams = [...new Set(visiblePlayers().map(p => p.age_group).filter(Boolean))].sort()
+    const teams = (getTeams?.() || []).filter(team => team && team.is_active !== false).map(team => typeof team === 'string' ? team : team.name).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
     return `
       <section class="tournament-panel">
         <h3>${icon('plus', 19)} Create tournament</h3>
