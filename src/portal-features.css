@@ -871,6 +871,8 @@ textarea:focus {
 }
 .tournament-open-btn { width: 100%; margin-top: 12px; }
 .tournament-admin-line { border-top: 1px solid #edf0f5; margin-top: 13px; padding-top: 12px; color: #718096; font-size: 12px; }
+.tournament-admin-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tournament-admin-actions button { white-space: nowrap; }
 .tournament-form label, .tournament-panel label {
   display: block; margin: 11px 0 6px; color: #34445c; font-size: 12px; font-weight: 700;
 }
