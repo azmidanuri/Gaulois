@@ -675,7 +675,7 @@ export function initTournamentPortal({ supabase, root, getTeams, getUser, getPro
     const payload = {
       name: form.querySelector('#t-name').value.trim(),
       location: form.querySelector('#t-location').value.trim() || null,
-      start_date: form.querySelector('#t-start').value,
+      start_date: form.querySelector('#t-start').value || null,
       end_date: form.querySelector('#t-end').value || null,
       registration_deadline: form.querySelector('#t-deadline').value || null,
       description: form.querySelector('#t-description').value.trim() || null,
