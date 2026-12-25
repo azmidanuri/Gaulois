@@ -792,7 +792,7 @@ function homePage() {
         <div class="ga-dashboard-mark">${icon(isAdmin() ? 'shield' : isCoach ? 'football' : 'users', 27)}</div>
       </section>
 
-      ${renderTrainingSchedule()}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
+      ${renderTrainingSchedule({ collapsible: profile?.role === 'parent' || profile?.role === 'coach', open: false })}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
         ${metricCards.map(([label, value, detail, page]) => `
           <button class="ga-metric-card" type="button" data-action="page" data-page="${page}">
             <span>${label}</span><strong>${value}</strong><small>${detail}</small>
