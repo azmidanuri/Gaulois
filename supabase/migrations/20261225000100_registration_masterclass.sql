@@ -12,5 +12,5 @@ ALTER TABLE public.player_registrations
   CHECK (
     (masterclass_selected = false AND masterclass_type IS NULL AND masterclass_fee = 0)
     OR
-    (masterclass_selected = true AND masterclass_type IN ('outfield', 'goalkeeper') AND masterclass_fee = 30)
+    (masterclass_selected = true AND masterclass_type IS NOT NULL AND masterclass_type IN ('outfield', 'goalkeeper') AND masterclass_fee = 30)
   );
