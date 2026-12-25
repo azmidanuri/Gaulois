@@ -1,17 +1,7 @@
 -- Gaulois Aerion tournament automation and resources.
--- Run after the three payment-management migrations and the original tournament schema.
+-- Run after the original tournament schema.
 
 begin;
-
--- Link a payment invoice to a tournament so tournament pages can show
--- the actual invoice payment state for each registered player.
-alter table public.payment_invoices
-  add column if not exists tournament_id uuid
-  references public.tournaments(id) on delete set null;
-
-create index if not exists payment_invoices_tournament_player_idx
-  on public.payment_invoices(tournament_id, player_id)
-  where tournament_id is not null;
 
 -- A date-aware closure operation. The portal calls this on each tournament
 -- page load; the registration RPC also enforces the deadline server-side.
