@@ -1985,3 +1985,13 @@ details[open] .collapse-arrow .portal-icon {
 .ga-training-editor-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
 .ga-training-editor-actions button{flex:1;min-width:130px}
 @media(max-width:520px){.ga-training-editor{padding:13px}.ga-training-edit-grid{grid-template-columns:1fr}.ga-training-editor-actions{flex-direction:column}.ga-training-editor-actions button{width:100%}}
+
+
+.ga-training-editor-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}
+.ga-training-editor-summary::-webkit-details-marker{display:none}
+.ga-training-editor-summary .ga-training-editor-heading{flex:1;min-width:0;margin:0}
+.ga-training-editor-summary .ga-training-editor-heading>span:first-child{display:flex;flex-direction:column;gap:5px}
+.ga-training-editor-label{flex-shrink:0;padding:5px 8px;border-radius:20px;background:#edf4fc;color:#245f95;font-size:9px;font-weight:900;letter-spacing:.6px}
+.ga-training-editor-toggle{display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border-radius:9px;background:#edf4fc;color:#245f95;font-size:19px;transition:transform .15s ease}
+.ga-training-editor[open] .ga-training-editor-toggle{transform:rotate(45deg)}
+.ga-training-editor>form{margin-top:15px}
