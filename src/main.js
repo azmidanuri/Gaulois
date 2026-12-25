@@ -13,6 +13,7 @@ import { initPlayerRegistration } from './player-registration.js'
 import { initCalendarPortal } from './calendar.js'
 import './calendar.css'
 import { initPaymentPortal } from './payments.js'
+import { renderTrainingSchedule } from './training-schedule.js'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -86,7 +87,8 @@ const playerRegistrationPortal = initPlayerRegistration({
   root,
   navigate: async page => { currentPage = page; await render() },
   isAdmin,
-  showMessage
+  showMessage,
+  renderTrainingSchedule
 })
 
 const calendarPortal = initCalendarPortal({
@@ -790,7 +792,7 @@ function homePage() {
         <div class="ga-dashboard-mark">${icon(isAdmin() ? 'shield' : isCoach ? 'football' : 'users', 27)}</div>
       </section>
 
-      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
+      ${renderTrainingSchedule()}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
         ${metricCards.map(([label, value, detail, page]) => `
           <button class="ga-metric-card" type="button" data-action="page" data-page="${page}">
             <span>${label}</span><strong>${value}</strong><small>${detail}</small>
