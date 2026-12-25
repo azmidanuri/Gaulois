@@ -13,7 +13,7 @@ import { initPlayerRegistration } from './player-registration.js'
 import { initCalendarPortal } from './calendar.js'
 import './calendar.css'
 import { initPaymentPortal } from './payments.js'
-import { renderTrainingSchedule } from './training-schedule.js'
+import { DEFAULT_TRAINING_SESSIONS, renderTrainingSchedule, renderTrainingScheduleEditor, appendTrainingEditorRow, readTrainingEditor } from './training-schedule.js'
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -52,6 +52,7 @@ let coachAccounts = []
 let staffAccountTab = 'coaches'
 let teamCoachAssignments = []
 let coachAssignedTeamNames = new Set()
+let trainingSessions = DEFAULT_TRAINING_SESSIONS.map(session => ({ ...session }))
 
 const notificationCenter = initNotificationCenter({
   supabase,
@@ -88,7 +89,7 @@ const playerRegistrationPortal = initPlayerRegistration({
   navigate: async page => { currentPage = page; await render() },
   isAdmin,
   showMessage,
-  renderTrainingSchedule
+  renderTrainingSchedule: options => renderTrainingSchedule({ ...options, schedule: trainingSessions })
 })
 
 const calendarPortal = initCalendarPortal({
@@ -217,6 +218,36 @@ function visiblePlayers() {
     return players.filter(player => coachAssignedTeamNames.has(player.age_group))
   }
   return players
+}
+
+async function loadTrainingSchedule() {
+  const { data, error } = await supabase
+    .from('academy_training_schedule')
+    .select('sessions')
+    .eq('id', true)
+    .maybeSingle()
+  if (error) {
+    console.warn('Training schedule table is not available yet:', error.message)
+    return
+  }
+  if (Array.isArray(data?.sessions) && data.sessions.length) trainingSessions = data.sessions
+}
+
+async function saveTrainingSchedule(event) {
+  event.preventDefault()
+  if (!isAdmin()) throw new Error('Only administrators can edit the training schedule.')
+  const sessions = readTrainingEditor(event.target)
+  if (!sessions.length) throw new Error('Add at least one training session before saving.')
+  const { error } = await supabase.from('academy_training_schedule').upsert({
+    id: true,
+    sessions,
+    updated_at: new Date().toISOString(),
+    updated_by: user.id
+  }, { onConflict: 'id' })
+  if (error) throw error
+  trainingSessions = sessions
+  showMessage('Training schedule saved and published to all dashboards.')
+  await render()
 }
 
 function showMessage(message) {
@@ -792,7 +823,8 @@ function homePage() {
         <div class="ga-dashboard-mark">${icon(isAdmin() ? 'shield' : isCoach ? 'football' : 'users', 27)}</div>
       </section>
 
-      ${renderTrainingSchedule({ collapsible: true, open: false })}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
+      ${renderTrainingSchedule({ collapsible: true, open: false, schedule: trainingSessions })}
+      ${isAdmin() ? renderTrainingScheduleEditor(trainingSessions) : ''}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
         ${metricCards.map(([label, value, detail, page]) => `
           <button class="ga-metric-card" type="button" data-action="page" data-page="${page}">
             <span>${label}</span><strong>${value}</strong><small>${detail}</small>
@@ -3013,6 +3045,7 @@ async function render() {
         root.innerHTML = await trialPortal.renderAdminPage()
       }
     } else if (currentPage === 'home') {
+      await loadTrainingSchedule()
       root.innerHTML = homePage()
     } else if (currentPage === 'roster') {
       root.innerHTML = rosterPage()
@@ -3082,7 +3115,15 @@ root.addEventListener('click', async event => {
   const action = target.dataset.action
 
   try {
-    if (action === 'choose-parent') {
+    if (action === 'training-add') {
+      if (!isAdmin()) return
+      appendTrainingEditorRow(document.querySelector('#ga-training-editor-rows'))
+    } else if (action === 'training-remove') {
+      if (!isAdmin()) return
+      const rows = document.querySelectorAll('.ga-training-edit-row')
+      if (rows.length <= 1) return showMessage('Keep at least one training session.')
+      target.closest('.ga-training-edit-row')?.remove()
+    } else if (action === 'choose-parent') {
       loginType = 'parent'
       isSigningUp = false
       render()
@@ -3220,7 +3261,14 @@ root.addEventListener('change', event => {
 root.addEventListener('submit', async event => {
   const form = event.target
 
-  if (form.id === 'change-password-form') {
+  if (form.id === 'ga-training-editor-form') {
+    try {
+      await saveTrainingSchedule(event)
+    } catch (error) {
+      event.preventDefault()
+      showMessage(error.message || 'The training schedule could not be saved.')
+    }
+  } else if (form.id === 'change-password-form') {
     event.preventDefault()
     const newPassword = document.querySelector('#new-password').value
     const confirmPassword = document.querySelector('#confirm-password').value
