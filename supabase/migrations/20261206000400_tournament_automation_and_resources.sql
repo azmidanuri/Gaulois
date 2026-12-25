@@ -43,7 +43,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_id uuid;
   v_t public.tournaments%rowtype;
@@ -87,7 +87,7 @@ begin
 
   return v_id;
 end;
-$;
+$$;
 
 create or replace function public.tournament_update_availability(
   p_tournament_id uuid,
@@ -98,7 +98,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_deadline date;
   v_status text;
@@ -133,7 +133,7 @@ begin
     raise exception 'Registration not found.';
   end if;
 end;
-$;
+$$;
 
 
 -- Staff access is limited to active coach/admin accounts.
