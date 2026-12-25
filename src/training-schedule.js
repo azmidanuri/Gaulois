@@ -35,12 +35,15 @@ export function renderTrainingSchedule({ collapsible = false, open = false, sche
 
 export function renderTrainingScheduleEditor(schedule = DEFAULT_TRAINING_SESSIONS) {
   const rows = Array.isArray(schedule) ? schedule : DEFAULT_TRAINING_SESSIONS;
-  return `<section class="ga-training-editor">
-    <div class="ga-training-editor-heading"><div><strong>Edit Training Schedule</strong><small>Changes are published to parent and coach dashboards after saving.</small></div><span>ADMIN ONLY</span></div>
+  return `<details class="ga-training-editor">
+    <summary class="ga-training-editor-summary">
+      <span class="ga-training-editor-heading"><span><strong>Edit Training Schedule</strong><small>Admin controls · Changes publish to parent and coach dashboards</small></span><span class="ga-training-editor-label">ADMIN ONLY</span></span>
+      <span class="ga-training-editor-toggle" aria-hidden="true">＋</span>
+    </summary>
     <form id="ga-training-editor-form"><div id="ga-training-editor-rows">${rows.map((row, i) => editorRow(row, i)).join('')}</div>
       <div class="ga-training-editor-actions"><button type="button" class="secondary-btn" data-action="training-add">＋ Add session</button><button type="submit" class="primary-btn">Save &amp; Publish Schedule</button></div>
     </form>
-  </section>`;
+  </details>`;
 }
 
 function editorRow(row, i) {
