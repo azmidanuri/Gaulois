@@ -1046,3 +1046,7 @@ textarea:focus {
 .ga-bottom-nav-item:focus-visible,.ga-shortcut-card:focus-visible,.ga-dashboard-team-card:focus-visible,.ga-metric-card:focus-visible{outline:2px solid #4b8dcc;outline-offset:2px}
 @media(min-width:850px){.ga-dashboard{max-width:1120px}.ga-dashboard-shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}.ga-dashboard-team-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ga-bottom-nav{right:auto;left:50%;bottom:16px;width:min(620px,calc(100% - 32px));transform:translateX(-50%);border:1px solid #dce5ef;border-radius:16px;padding:7px 10px;box-shadow:0 8px 28px rgba(20,45,72,.14)}}
 @media(max-width:600px){.ga-dashboard{padding-bottom:105px}.ga-dashboard-welcome{margin:14px 0;padding:18px;border-radius:15px}.ga-dashboard-mark{width:44px;height:44px;flex-basis:44px}.ga-dashboard-metrics{gap:7px}.ga-metric-card{padding:12px 10px}.ga-metric-card strong{font-size:22px}.ga-metric-card small{font-size:9px}.ga-dashboard-shortcuts{grid-template-columns:1fr;gap:8px}.ga-shortcut-card{padding:12px}.ga-dashboard-team-grid{grid-template-columns:1fr 1fr;gap:8px}.ga-dashboard-team-card{padding:10px 9px}.ga-team-card-copy strong{font-size:11px}.ga-team-card-copy small{font-size:9px}}
+
+
+/* Keep the shared training timetable aligned with the academy portal cards */
+.ga-dashboard .ga-training-schedule-card{width:100%;box-sizing:border-box}
