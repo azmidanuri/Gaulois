@@ -144,7 +144,9 @@ function icon(name, size = 22) {
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>',
     archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 7L2 7"/>'
   }
 
   return `
@@ -380,6 +382,16 @@ function passwordChangePage() {
           <button class="text-btn" data-action="logout">Logout</button>
         </div>
         <div class="login-footer">GAULOIS AERION ACADEMY</div>
+        <div class="login-contact-footer" aria-label="Academy contact details">
+          <a href="https://www.instagram.com/gaulois_aerion/" target="_blank" rel="noopener noreferrer" aria-label="Instagram @gaulois_aerion">
+            <span class="login-contact-icon instagram-icon">${icon('instagram', 18)}</span>
+            <span>@gaulois_aerion</span>
+          </a>
+          <a href="mailto:hello@gauloisacademy.com" aria-label="Email hello@gauloisacademy.com">
+            <span class="login-contact-icon">${icon('mail', 18)}</span>
+            <span>hello@gauloisacademy.com</span>
+          </a>
+        </div>
       </section>
     </main>
   `
