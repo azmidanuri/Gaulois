@@ -196,6 +196,49 @@ button {
   padding: 14px;
 }
 
+.login-contact-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding: 13px 16px 16px;
+  background: #fff;
+  border-top: 1px solid #edf0f5;
+}
+
+.login-contact-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #175ca6;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.login-contact-footer a:hover {
+  color: #102b50;
+  text-decoration: underline;
+}
+
+.login-contact-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #175ca6;
+  flex-shrink: 0;
+}
+
+.login-contact-icon.instagram-icon {
+  color: #c13584;
+}
+
+.login-contact-icon svg {
+  display: block;
+}
+
 .login-change-btn {
   margin-bottom: 23px;
 }
