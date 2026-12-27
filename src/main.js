@@ -10,6 +10,7 @@ import { initLeagueStandings } from './league-standings.js'
 import './league-standings.css'
 import { initTrialPortal } from './trials.js'
 import { initPlayerRegistration } from './player-registration.js'
+import { initMasterclassPortal } from './masterclass.js'
 import { initCalendarPortal } from './calendar.js'
 import './calendar.css'
 import { initPaymentPortal } from './payments.js'
@@ -90,6 +91,16 @@ const playerRegistrationPortal = initPlayerRegistration({
   isAdmin,
   showMessage,
   renderTrainingSchedule: options => renderTrainingSchedule({ ...options, schedule: trainingSessions })
+})
+
+const masterclassPortal = initMasterclassPortal({
+  supabase,
+  root,
+  getUser: () => user,
+  getProfile: () => profile,
+  navigate: async page => { currentPage = page; await render() },
+  isAdmin,
+  showMessage
 })
 
 const calendarPortal = initCalendarPortal({
@@ -767,6 +778,7 @@ function homePage() {
         ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
         ['New Player Registrations', 'users', 'new-player-registrations', 'Review new player enrolment applications'],
         ['Trial Applications', 'calendar', 'trial-applications', 'Review and follow up on trialists'],
+        ['Masterclass Applications', 'football', 'masterclass-applications', 'Review standalone Masterclass registrations'], 
         ['Player Management', 'users', 'player-management', 'Update player records and profiles'],
         ['Player Profiles', 'users', 'profile', 'Browse player profiles'],
         ['Squad Management', 'users', 'squad-management', 'Manage squad records'],
@@ -836,6 +848,7 @@ function homePage() {
       </section>
 
       ${renderTrainingSchedule({ collapsible: true, open: false, schedule: trainingSessions })}
+      ${isParent ? `<section class="masterclass-dashboard-card"><div class="masterclass-dashboard-copy"><span class="ga-dashboard-eyebrow">WEDNESDAYS · 4:00–5:00PM</span><h2>Sign Up for Masterclass</h2><p>Choose Outfield Player or Goalkeeper (GK). SGD $30 per player.</p></div><button type="button" class="primary-btn" data-action="page" data-page="masterclass-register">Register for Masterclass</button></section>` : ''}
       ${isAdmin() ? renderTrainingScheduleEditor(trainingSessions) : ''}\n\n      <section class="ga-dashboard-metrics" aria-label="Dashboard summary">
         ${metricCards.map(([label, value, detail, page]) => `
           <button class="ga-metric-card" type="button" data-action="page" data-page="${page}">
@@ -3049,6 +3062,12 @@ async function render() {
     } else if (currentPage === 'new-player-registrations') {
       if (!isAdmin()) { currentPage = 'home'; root.innerHTML = homePage() }
       else root.innerHTML = await playerRegistrationPortal.renderAdminPage()
+    } else if (currentPage === 'masterclass-register') {
+      if (profile?.role !== 'parent') { currentPage = 'home'; root.innerHTML = homePage() }
+      else root.innerHTML = masterclassPortal.renderParentPage()
+    } else if (currentPage === 'masterclass-applications') {
+      if (!isAdmin()) { currentPage = 'home'; root.innerHTML = homePage() }
+      else root.innerHTML = await masterclassPortal.renderAdminPage()
     } else if (currentPage === 'trial-applications') {
       if (!canManage()) {
         currentPage = 'home'
