@@ -272,6 +272,31 @@ function backButton() {
   return `<button class="back-btn" data-action="home">${icon('back', 17)} Back to Home</button>`
 }
 
+function contactPage() {
+  return `
+    ${header()}
+    <main class="container">
+      ${backButton()}
+      <div class="page-heading">
+        <h2>Contact Gaulois Aerion Academy</h2>
+        <p class="muted">Get in touch with the academy through our official channels.</p>
+      </div>
+      <section class="ga-contact-panel" aria-label="Academy contact options">
+        <a class="ga-contact-option" href="https://www.instagram.com/gaulois_aerion/" target="_blank" rel="noopener noreferrer">
+          <span class="ga-contact-option-icon instagram">${icon('instagram', 24)}</span>
+          <span class="ga-contact-option-copy"><strong>Instagram</strong><small>@gaulois_aerion</small></span>
+          <span class="ga-contact-option-arrow">${icon('arrow', 17)}</span>
+        </a>
+        <a class="ga-contact-option" href="mailto:hello@gauloisacademy.com">
+          <span class="ga-contact-option-icon">${icon('mail', 24)}</span>
+          <span class="ga-contact-option-copy"><strong>Email</strong><small>hello@gauloisacademy.com</small></span>
+          <span class="ga-contact-option-arrow">${icon('arrow', 17)}</span>
+        </a>
+      </section>
+    </main>
+  `
+}
+
 function jerseyDisplay(player) {
   return player.jersey_number !== null &&
     player.jersey_number !== undefined &&
@@ -494,6 +519,16 @@ function loginPage() {
         `}
 
         <div class="login-footer">GAULOIS AERION ACADEMY</div>
+        <div class="login-contact-footer" aria-label="Academy contact details">
+          <a href="https://www.instagram.com/gaulois_aerion/" target="_blank" rel="noopener noreferrer" aria-label="Instagram @gaulois_aerion">
+            <span class="login-contact-icon instagram-icon">${icon('instagram', 18)}</span>
+            <span>@gaulois_aerion</span>
+          </a>
+          <a href="mailto:hello@gauloisacademy.com" aria-label="Email hello@gauloisacademy.com">
+            <span class="login-contact-icon">${icon('mail', 18)}</span>
+            <span>hello@gauloisacademy.com</span>
+          </a>
+        </div>
       </section>
     </main>
   `
@@ -817,7 +852,8 @@ function homePage() {
           ['League Centre', 'trophy', 'league-standings', 'View SYL competitions, tables and results'],
           ['Player Profiles', 'users', 'profile', 'View your linked player profiles'],
           ['Academy Media', 'video', 'media', 'Browse photos and videos for all age groups'],
-          ['Payments', 'credit-card', 'payment', 'View payment information for your linked players']
+          ['Payments', 'credit-card', 'payment', 'View payment information for your linked players'],
+          ['Contact', 'mail', 'contact', 'Contact Gaulois Aerion Academy']
         ]
   const metricCards = isAdmin()
     ? [
@@ -3119,6 +3155,13 @@ async function render() {
         root.innerHTML = homePage()
       } else {
         await paymentPortal.render()
+      }
+    } else if (currentPage === 'contact') {
+      if (profile?.role !== 'parent') {
+        currentPage = 'home'
+        root.innerHTML = homePage()
+      } else {
+        root.innerHTML = contactPage()
       }
     } else if (currentPage === 'media') {
       await mediaPortal.render()
