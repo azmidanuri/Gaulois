@@ -365,7 +365,7 @@ Deno.serve(async (request) => {
         const { error: insertError } = await admin.from("videos").insert({
           title: String(file.name || "Academy video").replace(/\.[^.]+$/, "").slice(0, 120) || "Academy video",
           team_name: fixture.age_group, age_group: fixture.age_group, fixture_id: fixture.id,
-          video_type: "match", recorded_on: dateOnly(file.createdTime) || fixture.fixture_date,
+          video_type: "match", recorded_on: dateOnly(file.createdTime) || fixture.fixture_date || new Date().toISOString().slice(0, 10),
           video_url: null, drive_file_id: file.id, mime_type: file.mimeType,
           file_size_bytes: file.size ? Number(file.size) : null,
           is_published: false, created_by: userId,
