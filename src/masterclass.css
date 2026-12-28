@@ -76,3 +76,47 @@
   .masterclass-dashboard-card .primary-btn { width: 100%; }
   .masterclass-category-options { grid-template-columns: 1fr; }
 }
+
+.masterclass-dashboard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 210px;
+}
+.masterclass-dashboard-actions .primary-btn,
+.masterclass-dashboard-actions .secondary-btn {
+  width: 100%;
+  margin: 0;
+  white-space: nowrap;
+}
+.masterclass-parent-list {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.masterclass-parent-application {
+  margin: 0;
+}
+.masterclass-parent-application-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.masterclass-parent-application-heading h3 {
+  margin: 5px 0;
+  color: #102b50;
+  font-size: 17px;
+}
+.masterclass-parent-application-heading p {
+  margin: 0;
+}
+.masterclass-parent-application .trial-detail-grid {
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .masterclass-dashboard-actions { width: 100%; min-width: 0; }
+  .masterclass-parent-application-heading { flex-direction: column; }
+}
