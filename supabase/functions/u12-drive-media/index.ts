@@ -6,8 +6,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, range",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Expose-Headers": "Accept-Ranges, Content-Length, Content-Range, Content-Type",
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -84,8 +85,10 @@ async function googleAccessToken(account: { client_email: string; private_key: s
   if (!response.ok) throw new Error(data.error_description || data.error || "Google authentication failed.");
   return data.access_token as string;
 }
-async function driveRequest(token: string, url: string) {
-  const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+async function driveRequest(token: string, url: string, range?: string | null) {
+  const headers = new Headers({ Authorization: "Bearer " + token });
+  if (range) headers.set("Range", range);
+  const response = await fetch(url, { headers });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(data.error?.message || "Google Drive request failed (" + response.status + ").");
@@ -97,6 +100,37 @@ async function getProfile(admin: any, userId: string) {
   if (error || !data || data.is_active !== true) throw new Error("Your academy account is inactive or unavailable.");
   return data;
 }
+async function canViewVideo(admin: any, userId: string, videoId: string) {
+  const { data: video, error } = await admin.from("videos")
+    .select("id,team_name,age_group,fixture_id,is_published,drive_file_id")
+    .eq("id", videoId).maybeSingle();
+  const ageGroup = video?.age_group || video?.team_name;
+  if (error || !video || !video.drive_file_id ||
+      !["U8","U9","U10","U11","U12","U15"].includes(ageGroup)) return false;
+  const profile = await getProfile(admin, userId);
+  if (profile.role === "admin") return true;
+  if (profile.role === "coach") {
+    const { data: team } = await admin.from("teams").select("id")
+      .eq("name", ageGroup).eq("is_active", true).maybeSingle();
+    if (!team) return false;
+    const { data: assignment, error: assignmentError } = await admin.from("team_coaches")
+      .select("team_id").eq("coach_user_id", userId).eq("team_id", team.id).maybeSingle();
+    return !assignmentError && Boolean(assignment);
+  }
+  if (profile.role !== "parent" || video.is_published !== true) return false;
+  if (video.fixture_id) {
+    const { data: fixture, error: fixtureError } = await admin.from("fixtures")
+      .select("id,is_published,age_group").eq("id", video.fixture_id).maybeSingle();
+    if (fixtureError || !fixture || fixture.is_published !== true || fixture.age_group !== ageGroup) return false;
+  }
+  const { data: links, error: linksError } = await admin.from("parent_players")
+    .select("player_id").eq("parent_id", userId);
+  if (linksError || !links?.length) return false;
+  const { data: linked, error: playersError } = await admin.from("players").select("id")
+    .in("id", links.map((x: any) => x.player_id)).eq("age_group", ageGroup).limit(1);
+  return !playersError && Boolean(linked?.length);
+}
+
 async function canViewAsset(admin: any, userId: string, assetId: string) {
   const { data: asset, error } = await admin.from("media_assets")
     .select("id,team_id,fixture_id,player_id,is_published,teams(name,is_active),fixtures(is_published,age_group)")
@@ -140,6 +174,24 @@ function getRecordedOn(file: any, fixtureDate: unknown): string | null {
   return dateOnly(file.imageMediaMetadata?.time) || dateOnly(file.createdTime) || dateOnly(fixtureDate);
 }
 
+async function listDriveVideos(token: string, folderId: string) {
+  const files: any[] = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({
+      q: "'" + folderId + "' in parents and trashed = false and mimeType contains 'video/'",
+      fields: "nextPageToken,files(id,name,mimeType,size,createdTime)",
+      pageSize: "1000", orderBy: "name",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const response = await driveRequest(token, "https://www.googleapis.com/drive/v3/files?" + params);
+    const data = await response.json();
+    files.push(...(data.files || []));
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return files;
+}
+
 async function listDriveImages(token: string, folderId: string) {
   const files: any[] = [];
   let pageToken = "";
@@ -174,6 +226,40 @@ Deno.serve(async (request) => {
     const url = new URL(request.url);
     const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
     const action = url.searchParams.get("action") || body.action || (request.method === "POST" ? "sync" : "");
+    if (action === "video") {
+      if (!signingSecret || !accountRaw) throw new Error("Media video proxy is not configured.");
+      let signed: any;
+      try { signed = await verifyPayload(url.searchParams.get("token") || "", signingSecret); }
+      catch { return new Response("Video link is invalid.", { status: 401, headers: cors }); }
+      if (signed.exp <= Math.floor(Date.now() / 1000)) {
+        return new Response("Video link expired.", { status: 401, headers: cors });
+      }
+      if (!await canViewVideo(admin, signed.uid, signed.asset)) {
+        return new Response("Not authorised.", { status: 403, headers: cors });
+      }
+      const { data: video, error } = await admin.from("videos")
+        .select("drive_file_id,mime_type,title,file_size_bytes")
+        .eq("id", signed.asset).maybeSingle();
+      if (error || !video?.drive_file_id) return new Response("Video not found.", { status: 404, headers: cors });
+      const googleToken = await googleAccessToken(JSON.parse(accountRaw));
+      const videoResponse = await driveRequest(googleToken,
+        "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(video.drive_file_id) + "?alt=media",
+        request.headers.get("Range"));
+      const headers = new Headers({
+        ...cors,
+        "Content-Type": video.mime_type || videoResponse.headers.get("Content-Type") || "video/mp4",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "Accept-Ranges": videoResponse.headers.get("Accept-Ranges") || "bytes",
+      });
+      for (const name of ["Content-Length", "Content-Range"]) {
+        const value = videoResponse.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      return new Response(videoResponse.body, { status: videoResponse.status, headers });
+    }
+
     if (action === "image") {
       if (!signingSecret || !accountRaw) throw new Error("Media image proxy is not configured.");
       let signed: any;
@@ -207,6 +293,16 @@ Deno.serve(async (request) => {
     const userId = authData.user.id;
     const profile = await getProfile(admin, userId);
 
+    if (action === "video-token") {
+      if (!signingSecret) throw new Error("Video proxy signing secret is not configured.");
+      const videoId = String(body.video_id || "");
+      if (!await canViewVideo(admin, userId, videoId)) {
+        return json({ error: "You do not have access to this academy video." }, 403);
+      }
+      const token = await signPayload({ uid: userId, asset: videoId, exp: Math.floor(Date.now() / 1000) + 3 * 60 * 60 }, signingSecret);
+      return json({ video_url: supabaseUrl + "/functions/v1/u12-drive-media?action=video&token=" + encodeURIComponent(token) });
+    }
+
     if (action === "image-token") {
       if (!signingSecret) throw new Error("Image proxy signing secret is not configured.");
       const assetId = String(body.asset_id || "");
@@ -215,8 +311,9 @@ Deno.serve(async (request) => {
       return json({ image_url: supabaseUrl + "/functions/v1/u12-drive-media?action=image&token=" + encodeURIComponent(token) });
     }
 
-    if (action !== "sync") return json({ error: "Unsupported action." }, 400);
+    if (action !== "sync" && action !== "sync-videos") return json({ error: "Unsupported action." }, 400);
     if (profile.role !== "admin") return json({ error: "Only administrators can connect a match folder." }, 403);
+    const syncingVideos = action === "sync-videos";
     if (!accountRaw || (!matchesRoot && !legacyU12Root)) throw new Error("Google Drive is not configured. Add the service account and DRIVE_MATCHES_FOLDER_ID secrets. The legacy U12 folder secret only supports existing U12 folders.");
     const fixtureId = String(body.fixture_id || "");
     const folderInput = String(body.drive_folder_url || body.drive_folder_id || "");
@@ -248,31 +345,56 @@ Deno.serve(async (request) => {
     }, { onConflict: "fixture_id" });
     if (mappingError) throw mappingError;
 
-    const files = (await listDriveImages(googleToken, folderId)).filter((file: any) =>
-      ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.mimeType) &&
-      file.size && Number(file.size) <= 25 * 1024 * 1024
-    );
+    const files = syncingVideos
+      ? (await listDriveVideos(googleToken, folderId)).filter((file: any) =>
+          String(file.mimeType || "").startsWith("video/") && file.size && Number(file.size) > 0)
+      : (await listDriveImages(googleToken, folderId)).filter((file: any) =>
+          ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.mimeType) &&
+          file.size && Number(file.size) <= 25 * 1024 * 1024);
     let added = 0, existing = 0;
     for (const file of files) {
-      const { data: old, error: oldError } = await admin.from("media_assets").select("id,fixture_id")
-        .eq("drive_file_id", file.id).maybeSingle();
-      if (oldError) throw oldError;
-      if (old) {
-        if (old.fixture_id !== fixture.id) throw new Error("A Drive image is already linked to a different fixture. Remove its old gallery entry before reusing it.");
-        existing++;
-        continue;
+      if (syncingVideos) {
+        const { data: old, error: oldError } = await admin.from("videos").select("id,fixture_id")
+          .eq("drive_file_id", file.id).maybeSingle();
+        if (oldError) throw oldError;
+        if (old) {
+          if (old.fixture_id !== fixture.id) throw new Error("A Drive video is already linked to a different fixture. Remove its old academy entry before reusing it.");
+          existing++;
+          continue;
+        }
+        const { error: insertError } = await admin.from("videos").insert({
+          title: String(file.name || "Academy video").replace(/\.[^.]+$/, "").slice(0, 120) || "Academy video",
+          team_name: fixture.age_group, age_group: fixture.age_group, fixture_id: fixture.id,
+          video_type: "match", recorded_on: dateOnly(file.createdTime) || fixture.fixture_date || new Date().toISOString().slice(0, 10),
+          video_url: null, drive_file_id: file.id, mime_type: file.mimeType,
+          file_size_bytes: file.size ? Number(file.size) : null,
+          is_published: false, created_by: userId,
+        });
+        if (insertError) throw insertError;
+      } else {
+        const { data: old, error: oldError } = await admin.from("media_assets").select("id,fixture_id")
+          .eq("drive_file_id", file.id).maybeSingle();
+        if (oldError) throw oldError;
+        if (old) {
+          if (old.fixture_id !== fixture.id) throw new Error("A Drive image is already linked to a different fixture. Remove its old gallery entry before reusing it.");
+          existing++;
+          continue;
+        }
+        const { error: insertError } = await admin.from("media_assets").insert({
+          team_id: team.id, fixture_id: fixture.id, player_id: null,
+          drive_file_id: file.id, drive_file_name: file.name,
+          title: String(file.name || "Match photo").replace(/\.[^.]+$/, ""),
+          mime_type: file.mimeType, is_published: false, imported_by: userId,
+          recorded_on: getRecordedOn(file, fixture.fixture_date),
+        });
+        if (insertError) throw insertError;
       }
-      const { error: insertError } = await admin.from("media_assets").insert({
-        team_id: team.id, fixture_id: fixture.id, player_id: null,
-        drive_file_id: file.id, drive_file_name: file.name,
-        title: String(file.name || "Match photo").replace(/\.[^.]+$/, ""),
-        mime_type: file.mimeType, is_published: false, imported_by: userId,
-        recorded_on: getRecordedOn(file, fixture.fixture_date),
-      });
-      if (insertError) throw insertError;
       added++;
     }
-    return json({ message: "Match folder synced. New images are hidden until published.", scanned: files.length, added, existing, folder_name: folder.name });
+    return json({
+      message: syncingVideos ? "Match folder synced. New videos are hidden until published." : "Match folder synced. New images are hidden until published.",
+      scanned: files.length, added, existing, folder_name: folder.name,
+    });
   } catch (error) {
     console.error("academy-media:", error);
     return json({ error: error?.message || "Media request failed." }, 500);
