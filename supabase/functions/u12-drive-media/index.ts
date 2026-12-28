@@ -299,7 +299,7 @@ Deno.serve(async (request) => {
       if (!await canViewVideo(admin, userId, videoId)) {
         return json({ error: "You do not have access to this academy video." }, 403);
       }
-      const token = await signPayload({ uid: userId, asset: videoId, exp: Math.floor(Date.now() / 1000) + 300 }, signingSecret);
+      const token = await signPayload({ uid: userId, asset: videoId, exp: Math.floor(Date.now() / 1000) + 3 * 60 * 60 }, signingSecret);
       return json({ video_url: supabaseUrl + "/functions/v1/u12-drive-media?action=video&token=" + encodeURIComponent(token) });
     }
 
