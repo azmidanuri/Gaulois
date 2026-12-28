@@ -108,6 +108,41 @@ export function initMasterclassPortal({ supabase, root, getUser, getProfile, nav
     root.innerHTML = renderConfirmation(payload)
   }
 
+
+  async function renderParentApplications() {
+    if (getProfile()?.role !== 'parent') return '<main class="container"><div class="empty-state">Only parent accounts can view their Masterclass applications.</div></main>'
+    const { data, error } = await supabase
+      .from('masterclass_applications')
+      .select('id,player_first_name,player_last_name,masterclass_type,status,payment_status,masterclass_fee,created_at')
+      .eq('parent_id', getUser().id)
+      .order('created_at', { ascending: false })
+    if (error) return '<main class="container trial-admin-page"><button type="button" class="back-btn" data-action="masterclass-home">← Back to Dashboard</button><div class="empty-state">Your Masterclass applications could not be loaded. ' + esc(error.message) + '</div></main>'
+    const rows = data || []
+    const statusLabel = value => statusOptions.find(option => option[0] === value)?.[1] || value || 'Pending review'
+    const statusClass = value => value === 'approved' ? 'success' : value === 'rejected' ? 'danger' : value === 'reviewing' ? 'info' : 'warning'
+    return `
+      <main class="container trial-admin-page masterclass-page">
+        <button type="button" class="back-btn" data-action="masterclass-home">← Back to Dashboard</button>
+        <div class="page-heading"><span class="ga-dashboard-eyebrow">PARENT PORTAL</span><h2>My Masterclass Applications</h2><p class="muted">Track the review and payment status for each player you have registered.</p></div>
+        <div class="masterclass-parent-list">
+          ${rows.length ? rows.map(row => `
+            <article class="trial-detail-card masterclass-parent-application">
+              <div class="masterclass-parent-application-heading">
+                <div><span class="ga-dashboard-eyebrow">PLAYER</span><h3>${esc(row.player_first_name)} ${esc(row.player_last_name)}</h3><p class="muted">${row.masterclass_type === 'goalkeeper' ? 'Goalkeeper (GK)' : 'Outfield Player'} · Submitted ${esc(new Date(row.created_at).toLocaleDateString('en-SG',{timeZone:'Asia/Singapore'}))}</p></div>
+                <span class="trial-application-status trial-status-${statusClass(row.status)}">${esc(statusLabel(row.status))}</span>
+              </div>
+              <div class="trial-detail-grid">
+                <div><span>Schedule</span><strong>Wednesday · 4:00–5:00pm</strong></div>
+                <div><span>Fee</span><strong>SGD ${Number(row.masterclass_fee ?? 30).toFixed(2)}</strong></div>
+                <div><span>Application status</span><strong>${esc(statusLabel(row.status))}</strong></div>
+                <div><span>Payment status</span><strong>${row.payment_status === 'paid' ? 'Paid' : 'Unpaid'}</strong></div>
+              </div>
+            </article>`).join('') : '<div class="empty-state">You have not submitted any Masterclass applications yet.</div>'}
+        </div>
+        <button type="button" class="primary-btn" data-action="page" data-page="masterclass-register">Register another player</button>
+      </main>`
+  }
+
   async function renderAdminPage() {
     if (!isAdmin()) return '<main class="container"><div class="empty-state">Only administrators can manage Masterclass applications.</div></main>'
     const { data, error } = await supabase.from('masterclass_applications').select('*').order('created_at', { ascending: false })
@@ -196,5 +231,5 @@ export function initMasterclassPortal({ supabase, root, getUser, getProfile, nav
     }
   })
 
-  return { renderParentPage, renderAdminPage }
+  return { renderParentPage, renderParentApplications, renderAdminPage }
 }
