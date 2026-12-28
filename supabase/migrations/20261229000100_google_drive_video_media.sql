@@ -50,12 +50,20 @@ using (
       and pl.age_group = coalesce(videos.age_group, videos.team_name)
   )
   and (
-    videos.fixture_id is null
-    or exists (
-      select 1 from public.fixtures f
-      where f.id = videos.fixture_id
-        and f.is_published = true
-        and f.age_group = coalesce(videos.age_group, videos.team_name)
+    -- Preserve the original Veo-link visibility rules. Only private Drive imports
+    -- require explicit publication and a published matching fixture.
+    videos.drive_file_id is null
+    or (
+      videos.is_published = true
+      and (
+        videos.fixture_id is null
+        or exists (
+          select 1 from public.fixtures f
+          where f.id = videos.fixture_id
+            and f.is_published = true
+            and f.age_group = coalesce(videos.age_group, videos.team_name)
+        )
+      )
     )
   )
 );
