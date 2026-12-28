@@ -14,7 +14,7 @@ const field = (label, name, type = 'text', required = true, value = '') =>
   '<label for="mc-' + name + '">' + label + (required ? ' *' : '') + '</label><input id="mc-' + name + '" name="' + name + '" type="' + type + '" ' + (required ? 'required ' : '') + 'value="' + esc(value) + '">'
 const countryOptions = selected => COUNTRIES.map(country => '<option value="' + esc(country) + '" ' + (country === selected ? 'selected' : '') + '>' + esc(country) + '</option>').join('')
 const waiverHtml = WAIVER.map(text => '<p>' + esc(text) + '</p>').join('')
-const statusOptions = [['pending','Pending review'],['reviewing','Under review'],['approved','Approved'],['rejected','Rejected']]
+const statusOptions = [['pending','Pending review'],['reviewing','Under review'],['approved','Approved'],['rejected','Rejected'],['withdrawn','Withdrawn by parent']]
 const paymentOptions = [['unpaid','Unpaid'],['paid','Paid']]
 
 export function initMasterclassPortal({ supabase, root, getUser, getProfile, navigate, isAdmin, showMessage }) {
@@ -119,7 +119,7 @@ export function initMasterclassPortal({ supabase, root, getUser, getProfile, nav
     if (error) return '<main class="container trial-admin-page"><button type="button" class="back-btn" data-action="masterclass-home">← Back to Dashboard</button><div class="empty-state">Your Masterclass applications could not be loaded. ' + esc(error.message) + '</div></main>'
     const rows = data || []
     const statusLabel = value => statusOptions.find(option => option[0] === value)?.[1] || value || 'Pending review'
-    const statusClass = value => value === 'approved' ? 'success' : value === 'rejected' ? 'danger' : value === 'reviewing' ? 'info' : 'warning'
+    const statusClass = value => value === 'approved' ? 'success' : value === 'rejected' || value === 'withdrawn' ? 'danger' : value === 'reviewing' ? 'info' : 'warning'
     return `
       <main class="container trial-admin-page masterclass-page">
         <button type="button" class="back-btn" data-action="masterclass-home">← Back to Dashboard</button>
@@ -137,6 +137,7 @@ export function initMasterclassPortal({ supabase, root, getUser, getProfile, nav
                 <div><span>Application status</span><strong>${esc(statusLabel(row.status))}</strong></div>
                 <div><span>Payment status</span><strong>${row.payment_status === 'paid' ? 'Paid' : 'Unpaid'}</strong></div>
               </div>
+              ${['pending','reviewing'].includes(row.status) && row.payment_status !== 'paid' ? '<button type="button" class="masterclass-withdraw-btn" data-action="masterclass-withdraw" data-id="'+esc(row.id)+'">Withdraw application</button><p class="masterclass-withdraw-hint">You can withdraw while the application is awaiting review. Contact the academy if it has been approved or payment has been made.</p>' : ''}
             </article>`).join('') : '<div class="empty-state">You have not submitted any Masterclass applications yet.</div>'}
         </div>
         <button type="button" class="primary-btn" data-action="page" data-page="masterclass-register">Register another player</button>
@@ -219,7 +220,23 @@ export function initMasterclassPortal({ supabase, root, getUser, getProfile, nav
   root.addEventListener('click', async event => {
     const target = event.target.closest('[data-action]')
     if (!target) return
-    if (target.dataset.action === 'masterclass-view') {
+    if (target.dataset.action === 'masterclass-withdraw') {
+      const id = target.dataset.id
+      if (!id || !window.confirm('Withdraw this Masterclass application? This cannot be undone in the parent portal.')) return
+      target.disabled = true
+      target.textContent = 'Withdrawing…'
+      try {
+        const { data, error } = await supabase.rpc('withdraw_masterclass_application', { p_application_id: id })
+        if (error) throw error
+        if (data !== true) throw new Error('This application can no longer be withdrawn. It may already be approved, paid or withdrawn.')
+        root.innerHTML = await renderParentApplications()
+        showMessage('Masterclass application withdrawn.')
+      } catch (error) {
+        target.disabled = false
+        target.textContent = 'Withdraw application'
+        showMessage(error.message || 'The application could not be withdrawn.')
+      }
+    } else if (target.dataset.action === 'masterclass-view') {
       selectedId = target.dataset.id
       await navigate('masterclass-applications')
     } else if (target.dataset.action === 'masterclass-list') {
