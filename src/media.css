@@ -113,3 +113,9 @@
 .media-fixture-thumb-empty{display:grid;place-items:center;color:#8da0b5}
 .media-fixture-thumb-empty span{display:grid;place-items:center;width:100%;height:100%;background:#edf2f8}
 @media(max-width:600px){.media-fixture-thumb{flex-basis:76px;width:76px;height:62px}.media-fixture-date{min-width:58px}}
+
+
+/* Private Google Drive videos stream directly inside Academy Media. */
+.media-drive-player{display:block;width:100%;max-height:420px;aspect-ratio:16/9;object-fit:contain;background:#071426;border-radius:12px 12px 0 0}
+.media-video-card .media-video-art{min-height:150px}
+@media(max-width:600px){.media-drive-player{max-height:260px}}
