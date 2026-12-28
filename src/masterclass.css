@@ -120,3 +120,30 @@
   .masterclass-dashboard-actions { width: 100%; min-width: 0; }
   .masterclass-parent-application-heading { flex-direction: column; }
 }
+
+.masterclass-withdraw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid #d66b6b;
+  border-radius: 8px;
+  background: #fff;
+  color: #a52d2d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.masterclass-withdraw-btn:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.masterclass-withdraw-hint {
+  margin: 7px 0 0;
+  color: #68778b;
+  font-size: 12px;
+  line-height: 1.45;
+}
