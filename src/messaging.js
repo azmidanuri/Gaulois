@@ -67,12 +67,12 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
         event: '*', schema: 'public', table: 'ga_messages'
       }, async payload => {
         try {
-          await loadInbox()
-          if (refreshNotifications) await refreshNotifications()
           const conversationId = payload.new?.conversation_id || payload.old?.conversation_id
           if (selectedId && conversationId === selectedId) {
             await loadMessages(selectedId)
           }
+          await loadInbox()
+          if (refreshNotifications) await refreshNotifications()
           if (document.querySelector('[data-ga-messaging-page]')) {
             renderContent()
           }
@@ -266,6 +266,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
     showDirectory = false
     await loadMessages(conversationId)
     await loadInbox()
+    if (refreshNotifications) await refreshNotifications()
     renderContent()
   }
 
