@@ -6,6 +6,7 @@ export function initNotificationCenter({
   let unreadAnnouncements = []
   let invoiceNotifications = []
   let unreadInvoiceNotifications = []
+  let unreadMessages = 0
   let readAnnouncementIds = new Set()
   let panelOpen = false
   let activeTab = 'current'
@@ -175,6 +176,15 @@ export function initNotificationCenter({
         invoiceNotifications = []
         unreadInvoiceNotifications = []
       }
+      try {
+        const { data: messageRows, error: messageError } = await supabase.rpc('ga_messaging_inbox')
+        if (messageError) throw messageError
+        unreadMessages = (messageRows || []).reduce((sum, row) => sum + Number(row.unread_count || 0), 0)
+      } catch (messageError) {
+        // Keep existing notifications working before the messaging migration is applied.
+        unreadMessages = 0
+        console.warn('Direct-message notifications are not available yet:', messageError.message)
+      }
       pendingItems = nextPending
     } catch (error) {
       console.error('Notifications could not be loaded:', error)
@@ -188,7 +198,7 @@ export function initNotificationCenter({
   }
 
   function updateBell() {
-    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length
+    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length + unreadMessages
     const button = root.querySelector('.notification-bell')
     const badge = root.querySelector('.notification-count')
     if (button) button.setAttribute('aria-label', count
@@ -200,7 +210,7 @@ export function initNotificationCenter({
   }
 
   function headerButton() {
-    const count = pendingItems.length + unreadAnnouncements.length
+    const count = pendingItems.length + unreadAnnouncements.length + unreadInvoiceNotifications.length + unreadMessages
     return '<button type="button" class="notification-bell" data-notification-action="toggle" aria-label="Notifications">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' +
       '<span class="notification-count"' + (count ? '' : ' hidden') + '>' +
@@ -210,18 +220,21 @@ export function initNotificationCenter({
   function card(item, history = false) {
     const announcement = item.kind === 'announcement'
     const invoice = item.kind === 'invoice'
+    const messages = item.kind === 'messages'
     const meta = announcement || invoice
       ? dateLabel((item.created_at || '').slice(0, 10))
       : item.meta
-    const status = announcement || invoice
-      ? (item.isRead
-          ? '<span class="notification-status is-read">Read</span>'
-          : '<span class="notification-status is-new">New</span>')
-      : '<span class="notification-status is-pending">Pending</span>'
-    const action = announcement ? 'open-announcement' : invoice ? 'open-invoice' : 'open-pending'
-    const iconClass = announcement ? 'announcement' : invoice ? 'invoice' : 'pending'
-    const iconText = announcement ? '!' : invoice ? '$' : '✓'
-    const category = announcement
+    const status = messages
+      ? '<span class="notification-status is-new">New</span>'
+      : announcement || invoice
+        ? (item.isRead
+            ? '<span class="notification-status is-read">Read</span>'
+            : '<span class="notification-status is-new">New</span>')
+        : '<span class="notification-status is-pending">Pending</span>'
+    const action = messages ? 'open-messages' : announcement ? 'open-announcement' : invoice ? 'open-invoice' : 'open-pending'
+    const iconClass = messages ? 'message' : announcement ? 'announcement' : invoice ? 'invoice' : 'pending'
+    const iconText = messages ? '✉' : announcement ? '!' : invoice ? '$' : '✓'
+    const category = messages ? 'Private direct messages' : announcement
       ? (item.age_group || 'All academy teams')
       : invoice ? 'Payment · Invoice issued' : 'Action required'
 
@@ -237,7 +250,8 @@ export function initNotificationCenter({
   function currentItems() {
     return pendingItems.map(p => ({ ...p, kind: 'pending' })).concat(
       unreadAnnouncements.map(a => ({ ...a, kind: 'announcement' })),
-      unreadInvoiceNotifications.map(n => ({ ...n, kind: 'invoice' }))
+      unreadInvoiceNotifications.map(n => ({ ...n, kind: 'invoice' })),
+      ...(unreadMessages ? [{ id: 'messages', kind: 'messages', title: 'New direct messages', body: unreadMessages + ' unread message' + (unreadMessages === 1 ? '' : 's'), meta: 'Open your private inbox' }] : [])
     )
   }
 
@@ -355,6 +369,9 @@ export function initNotificationCenter({
       await loadNotifications()
       removeLayer()
       await navigate('payments')
+    } else if (action === 'open-messages') {
+      removeLayer()
+      await navigate('messages')
     }
   }
 
@@ -375,7 +392,7 @@ export function initNotificationCenter({
       if (key) sessionStorage.setItem(key, 'shown')
     } catch (error) {}
 
-    if (pendingItems.length || unreadAnnouncements.length || unreadInvoiceNotifications.length) renderPopup()
+    if (pendingItems.length || unreadAnnouncements.length || unreadInvoiceNotifications.length || unreadMessages) renderPopup()
   }
 
   function onLogout() {
@@ -389,6 +406,7 @@ export function initNotificationCenter({
     unreadAnnouncements = []
     invoiceNotifications = []
     unreadInvoiceNotifications = []
+    unreadMessages = 0
     readAnnouncementIds = new Set()
     updateBell()
   }
