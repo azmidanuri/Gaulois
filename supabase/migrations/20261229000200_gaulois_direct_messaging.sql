@@ -94,7 +94,7 @@ as $$
   with me as (
     select auth.uid() as id, coalesce(public.current_user_role(), '') as role
   ),
-  directory_rows as (
+  directory_rows(user_id, full_name, role, player_id, player_name, age_group) as (
     -- Administrators can start a conversation with any active parent or coach.
     select p.id, p.full_name, p.role, pl.id, pl.name, pl.age_group
     from me
@@ -146,11 +146,11 @@ as $$
     where me.role = 'coach'
   )
   select distinct
-    directory_rows.id,
+    directory_rows.user_id,
     coalesce(directory_rows.full_name, 'Gaulois member'),
     directory_rows.role,
-    directory_rows.id,
-    directory_rows.name,
+    directory_rows.player_id,
+    directory_rows.player_name,
     directory_rows.age_group
   from directory_rows
   order by directory_rows.role, directory_rows.full_name, directory_rows.age_group, directory_rows.name;
@@ -282,7 +282,8 @@ returns table (
   participant_roles text,
   last_message text,
   last_message_at timestamptz,
-  unread_count bigint
+  unread_count bigint,
+  is_participant boolean
 )
 language sql
 stable
@@ -316,7 +317,8 @@ as $$
           and unread.sender_id <> auth.uid()
           and (my_member.last_read_at is null or unread.created_at > my_member.last_read_at)
       )
-    end
+    end,
+    my_member.user_id is not null
   from public.ga_conversations c
   left join public.players pl on pl.id = c.player_id
   left join public.ga_conversation_members my_member
