@@ -80,7 +80,8 @@ const messagingPortal = initMessagingPortal({
   esc,
   icon,
   header,
-  showMessage
+  showMessage,
+  refreshNotifications: () => notificationCenter.refresh()
 })
 
 const trialPortal = initTrialPortal({
