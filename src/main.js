@@ -669,6 +669,7 @@ async function login(email, password) {
   currentPage = 'home'
   await render()
   await notificationCenter.onLogin()
+  await messagingPortal.onLogin()
 }
 
 async function changeFirstLoginPassword(newPassword) {
@@ -691,6 +692,7 @@ async function changeFirstLoginPassword(newPassword) {
   currentPage = 'home'
   await render()
   await notificationCenter.onLogin()
+  await messagingPortal.onLogin()
   showMessage('Your password has been updated. Welcome to the Gaulois Aerion Academy Portal.')
 }
 
@@ -723,6 +725,7 @@ async function createParentAccount(name, email, password) {
   currentPage = 'home'
   await render()
   await notificationCenter.onLogin()
+  await messagingPortal.onLogin()
 }
 
 async function logout() {
@@ -3468,6 +3471,7 @@ async function startApp() {
 
   await render()
   if (user && currentPage === 'home') await notificationCenter.onLogin()
+  await messagingPortal.onLogin()
 }
 
 startApp()
