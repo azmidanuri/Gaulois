@@ -117,3 +117,49 @@
     font-size: 11px;
   }
 }
+
+
+/* Give the message composer a comfortable, usable typing area. */
+.ga-message-composer {
+  align-items: flex-end;
+}
+.ga-message-composer textarea#ga-message-body {
+  display: block;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 104px !important;
+  height: 104px;
+  max-height: 220px;
+  padding: 13px 14px;
+  line-height: 1.5;
+  font-size: 15px;
+  resize: vertical;
+}
+.ga-message-composer textarea#ga-message-body:focus {
+  outline: 2px solid rgba(49, 87, 127, .18);
+  outline-offset: 1px;
+  border-color: #7895b6;
+}
+.ga-message-composer .primary-btn {
+  flex: 0 0 auto;
+}
+@media (max-width: 760px) {
+  .ga-message-composer {
+    align-items: flex-end;
+    gap: 8px;
+    padding: 12px;
+  }
+  .ga-message-composer textarea#ga-message-body {
+    min-height: 112px !important;
+    height: 112px;
+    max-height: 220px;
+    font-size: 16px;
+  }
+  .ga-message-composer .primary-btn {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+}
