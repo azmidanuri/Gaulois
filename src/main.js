@@ -6,6 +6,8 @@ import './tournament.css'
 import { initMediaPortal } from './media.js'
 import { initNotificationCenter } from './notifications.js'
 import './notifications.css'
+import { initMessagingPortal } from './messaging.js'
+import './messaging.css'
 import { initLeagueStandings } from './league-standings.js'
 import './league-standings.css'
 import { initTrialPortal } from './trials.js'
@@ -68,6 +70,17 @@ const notificationCenter = initNotificationCenter({
     currentPage = page
     await render()
   }
+})
+
+const messagingPortal = initMessagingPortal({
+  supabase,
+  root,
+  getUser: () => user,
+  getProfile: () => profile,
+  esc,
+  icon,
+  header,
+  showMessage
 })
 
 const trialPortal = initTrialPortal({
@@ -713,6 +726,7 @@ async function createParentAccount(name, email, password) {
 
 async function logout() {
   notificationCenter.onLogout()
+  await messagingPortal.onLogout()
   await supabase.auth.signOut()
 
   user = null
@@ -809,6 +823,7 @@ function homePage() {
   const visibleTeams = names.map(name => findTeam(name) || { name, coach_name: null })
   const quickLinks = isAdmin()
     ? [
+        ['Messages', 'mail', 'messages', 'Private conversations with parents and staff'],
         ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
         ['Attendance', 'calendar', 'attendance', 'Manage training and match availability'],
         ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
@@ -830,6 +845,7 @@ function homePage() {
       ]
     : isCoach
       ? [
+          ['Messages', 'mail', 'messages', 'Private conversations with parents and academy staff'],
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
           ['Attendance', 'calendar', 'attendance', 'Review team responses and activities'],
           ['Tournaments', 'calendar', 'tournaments', 'Create and manage academy tournaments'],
@@ -844,6 +860,7 @@ function homePage() {
           ['Academy Media', 'video', 'media', 'Browse photos and videos for all age groups']
         ]
       : [
+          ['Messages', 'mail', 'messages', 'Private messages with your coaches and academy administrators'],
           ['Academy Calendar', 'calendar', 'calendar', 'View training, matches and academy dates'],
           ['Attendance', 'calendar', 'attendance', 'Respond to upcoming activities'],
           ['Fixtures & Results', 'trophy', 'fixtures', 'See upcoming matches and results'],
@@ -3163,6 +3180,8 @@ async function render() {
       } else {
         root.innerHTML = contactPage()
       }
+    } else if (currentPage === 'messages') {
+      await messagingPortal.renderPage()
     } else if (currentPage === 'media') {
       await mediaPortal.render()
     } else {
