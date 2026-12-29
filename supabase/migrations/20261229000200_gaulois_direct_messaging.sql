@@ -153,7 +153,7 @@ as $$
     directory_rows.player_name,
     directory_rows.age_group
   from directory_rows
-  order by directory_rows.role, directory_rows.full_name, directory_rows.age_group, directory_rows.name;
+  order by directory_rows.role, directory_rows.full_name, directory_rows.age_group, directory_rows.player_name;
 $$;
 
 -- Start or resume a private conversation after validating the relationship.
