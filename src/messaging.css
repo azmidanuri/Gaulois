@@ -72,3 +72,48 @@
   .ga-message-composer .primary-btn { padding:10px; font-size:11px; }
   .ga-message-privacy-footnote { align-items:flex-start; line-height:1.5; }
 }
+
+
+/* Keep the contact name and Message action in separate, non-overlapping columns. */
+.ga-message-contact {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 11px;
+}
+.ga-message-contact-copy {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.ga-message-contact-copy strong,
+.ga-message-contact-copy small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ga-message-contact-button {
+  position: static;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+  margin: 0;
+  transform: none;
+}
+@media (max-width: 420px) {
+  .ga-message-contact {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding: 12px 10px;
+  }
+  .ga-message-contact .ga-message-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .ga-message-contact-button {
+    padding: 8px 9px;
+    font-size: 11px;
+  }
+}
