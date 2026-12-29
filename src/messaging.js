@@ -212,7 +212,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
         </div>
         <div class="ga-message-summary">
           <span>${icon('mail', 18)} <strong>${inbox.length}</strong> conversations</span>
-          <span>${icon('message-circle', 18)} <strong>${unreadTotal}</strong> unread</span>
+          <span>${icon('mail', 18)} <strong>${unreadTotal}</strong> unread</span>
           ${admin ? '<span class="ga-message-admin-tag">' + icon('shield', 15) + ' Academy-wide history access</span>' : ''}
         </div>
         ${lastLoadError ? '<div class="ga-message-error">' + esc(lastLoadError) + '</div>' : ''}
@@ -227,7 +227,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
             ` : `
               <div class="ga-message-sidebar-heading">
                 <div><strong>Inbox</strong><small>${admin ? 'All academy conversations' : 'Your private conversations'}</small></div>
-                <button type="button" class="ga-message-refresh" data-ga-message-action="refresh" aria-label="Refresh inbox">${icon('refresh-cw', 17)}</button>
+                <button type="button" class="ga-message-refresh" data-ga-message-action="refresh" aria-label="Refresh inbox">${icon('calendar', 17)}</button>
               </div>
               <div class="ga-message-thread-list">${renderInboxList()}</div>
             `}
@@ -237,7 +237,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
             ${renderConversation()}
           </section>
         </section>
-        <p class="ga-message-privacy-footnote">${icon('lock', 14)} Parents see only their own conversations. Coaches are limited to their assigned teams. Administrators can review academy-wide message history.</p>
+        <p class="ga-message-privacy-footnote">${icon('shield', 14)} Parents see only their own conversations. Coaches are limited to their assigned teams. Administrators can review academy-wide message history.</p>
       </main>
     `
     const history = document.querySelector('#ga-message-history')
