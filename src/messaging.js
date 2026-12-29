@@ -187,7 +187,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
       ${canReply ? `
         <form class="ga-message-composer" id="ga-message-send-form">
           <textarea id="ga-message-body" maxlength="5000" rows="2" placeholder="Write a message..." required></textarea>
-          <button class="primary-btn ga-message-send-button" type="submit" aria-label="Send message" title="Send message">${icon('send', 19)}</button>
+          <button class="primary-btn ga-message-send-button" type="submit" aria-label="Send message" title="Send message">${icon('arrow-right', 19)}</button>
         </form>
         <small class="ga-message-composer-hint">Private conversation · Up to 5,000 characters</small>
       ` : ''}
