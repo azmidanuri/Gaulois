@@ -333,6 +333,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
 
   return {
     renderPage,
+    onLogin: startRealtime,
     onLogout: stopRealtime,
     onLogin: startRealtime
   }
