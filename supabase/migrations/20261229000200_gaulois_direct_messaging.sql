@@ -185,7 +185,7 @@ begin
   from public.profiles p
   where p.id = p_target_user_id and p.is_active is distinct from false;
 
-  if v_sender_role not in ('parent','coach','admin') or v_target_role is null
+  if coalesce(v_sender_role, '') not in ('parent','coach','admin') or v_target_role is null
      or p_target_user_id = v_sender_id then
     raise exception 'This recipient is not available.';
   end if;
@@ -350,7 +350,7 @@ set search_path = public
 set row_security = off
 as $$
 begin
-  if public.current_user_role() <> 'admin'
+  if coalesce(public.current_user_role(), '') <> 'admin'
      and not exists (
        select 1 from public.ga_conversation_members m
        where m.conversation_id = p_conversation_id and m.user_id = auth.uid()
