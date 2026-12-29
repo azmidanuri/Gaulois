@@ -1,4 +1,4 @@
-export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, icon, header, showMessage }) {
+export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, icon, header, showMessage, refreshNotifications }) {
   let inbox = []
   let directory = []
   let selectedId = null
@@ -68,6 +68,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
       }, async payload => {
         try {
           await loadInbox()
+          if (refreshNotifications) await refreshNotifications()
           const conversationId = payload.new?.conversation_id || payload.old?.conversation_id
           if (selectedId && conversationId === selectedId) {
             await loadMessages(selectedId)
