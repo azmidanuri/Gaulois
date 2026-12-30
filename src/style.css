@@ -2127,3 +2127,18 @@ details[open] .collapse-arrow .portal-icon {
     line-height: 1.2;
   }
 }
+
+
+/* Place the ADMIN ONLY badge on its own line beneath the editor description. */
+.ga-training-editor-summary .ga-training-editor-heading > span:first-child .ga-training-editor-label {
+  display: inline-flex;
+  align-self: flex-start;
+  width: auto;
+  max-width: max-content;
+  margin-top: 7px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  padding: 6px 8px;
+  line-height: 1.2;
+}
