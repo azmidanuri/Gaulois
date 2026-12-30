@@ -32,7 +32,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     if(selectedFixtureId&&!isAdmin())q=q.eq('fixture_id',selectedFixtureId)
     const {data,error}=await q;if(error)throw error
     const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(groupOf(a.fixtures.age_group))&&(isAdmin()||allowedTeams().includes(a.fixtures.age_group))&&(isAdmin()||selectedAgeGroup==='all'||groupOf(a.fixtures.age_group)===selectedAgeGroup))
-    photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});return {...a,imageUrl:e||d?.error?null:d?.image_url||null}}))
+    photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});let imageUrl=null;if(!e&&!d?.error&&d?.image_url){try{const signedUrl=new URL(d.image_url);const token=signedUrl.searchParams.get('token');if(token)imageUrl='https://gaulois-cache.gaulois.workers.dev/image?token='+encodeURIComponent(token)}catch{imageUrl=null}}return {...a,imageUrl}}))
   }
   async function loadVideos(){
     const {data,error}=await supabase.from('videos').select('*').order('recorded_on',{ascending:false}).order('created_at',{ascending:false})
