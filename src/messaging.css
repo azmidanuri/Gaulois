@@ -174,3 +174,71 @@
   .ga-message-composer textarea#ga-message-body { height:132px !important; min-height:132px !important; max-height:220px; font-size:16px; }
   .ga-message-composer .ga-message-send-button { flex-basis:46px; width:46px; min-width:46px; height:46px; min-height:46px; }
 }
+
+
+/* Mobile messaging: keep the history scrollable and pin the composer/send control
+   inside the conversation panel instead of allowing them to be pushed below it. */
+@media (max-width: 760px) {
+  .ga-message-workspace {
+    height: calc(100dvh - 270px);
+    min-height: 420px;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .ga-message-workspace.conversation-open .ga-message-chat-panel {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+  }
+
+  .ga-message-chat-panel {
+    min-height: 0;
+  }
+
+  .ga-message-history {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ga-message-composer {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    background: #fff;
+  }
+
+  .ga-message-composer textarea#ga-message-body {
+    flex: 0 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    resize: none;
+  }
+
+  .ga-message-composer .ga-message-send-button {
+    position: static;
+    display: inline-flex;
+    flex: 0 0 46px;
+    align-self: flex-end;
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+    min-height: 46px;
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .ga-message-composer-hint {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 auto;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
