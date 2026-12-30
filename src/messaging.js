@@ -4,6 +4,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
   let selectedId = null
   let selectedMessages = []
   let showDirectory = false
+  let expandedDirectoryGroups = new Set()
   let loading = false
   let channel = null
   let lastLoadError = ''
@@ -128,7 +129,7 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
       return '<div class="ga-message-empty"><strong>No contacts available</strong><span>There are no eligible contacts linked to your account or team assignments.</span></div>'
     }
 
-    return directory.map(person => {
+    const renderContact = person => {
       const context = person.player_name
         ? '<small>' + esc(person.age_group || '') + ' · ' + esc(person.player_name) + '</small>'
         : '<small>' + esc(person.role === 'admin' ? 'Academy administrator' : person.role === 'coach' ? 'Coach' : 'Parent') + '</small>'
@@ -145,7 +146,36 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
             data-player-id="${esc(person.player_id || '')}">Message</button>
         </article>
       `
-    }).join('')
+    }
+
+    const staffView = ['admin', 'coach'].includes(currentProfile()?.role)
+    if (!staffView) return directory.map(renderContact).join('')
+
+    const groups = new Map()
+    directory.forEach(person => {
+      const team = person.team_name || person.team || person.age_group || 'Other contacts'
+      if (!groups.has(team)) groups.set(team, [])
+      groups.get(team).push(person)
+    })
+
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([team, people], index) => {
+        const key = String(team)
+        const expanded = expandedDirectoryGroups.has(key) || (groups.size === 1 && index === 0)
+        return `
+          <section class="ga-message-team-group">
+            <button type="button" class="ga-message-team-heading" data-ga-message-action="toggle-team" data-team-key="${esc(key)}" aria-expanded="${expanded}">
+              <span class="ga-message-team-heading-copy">
+                <strong>${esc(team)}</strong>
+                <small>${people.length} ${people.length === 1 ? 'contact' : 'contacts'}</small>
+              </span>
+              <span class="ga-message-team-chevron">${icon(expanded ? 'chevron-up' : 'chevron-down', 17)}</span>
+            </button>
+            ${expanded ? '<div class="ga-message-team-contacts">' + people.map(renderContact).join('') + '</div>' : ''}
+          </section>
+        `
+      }).join('')
   }
 
   function renderConversation() {
@@ -278,6 +308,11 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
       if (action === 'new') {
         await loadDirectory()
         showDirectory = true
+        renderContent()
+      } else if (action === 'toggle-team') {
+        const key = target.dataset.teamKey
+        if (expandedDirectoryGroups.has(key)) expandedDirectoryGroups.delete(key)
+        else expandedDirectoryGroups.add(key)
         renderContent()
       } else if (action === 'close-directory') {
         showDirectory = false
