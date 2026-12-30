@@ -2038,3 +2038,75 @@ details[open] .collapse-arrow .portal-icon {
 .ga-training-editor-toggle{display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border-radius:9px;background:#edf4fc;color:#245f95;font-size:19px;transition:transform .15s ease}
 .ga-training-editor[open] .ga-training-editor-toggle{transform:rotate(45deg)}
 .ga-training-editor>form{margin-top:15px}
+
+
+/* Training schedule editor: contain long summary text without affecting sibling cards. */
+.ga-training-editor {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ga-training-editor-summary {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: flex-start;
+}
+
+.ga-training-editor-summary .ga-training-editor-heading {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.ga-training-editor-summary .ga-training-editor-heading > span:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ga-training-editor-summary .ga-training-editor-heading small {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.ga-training-editor-summary .ga-training-editor-label {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.ga-training-editor-toggle {
+  flex: 0 0 30px;
+}
+
+@media (max-width: 520px) {
+  .ga-training-editor-summary {
+    gap: 8px;
+  }
+
+  .ga-training-editor-summary .ga-training-editor-heading strong {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .ga-training-editor-summary .ga-training-editor-heading small {
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  .ga-training-editor-summary .ga-training-editor-label {
+    max-width: 74px;
+    padding: 5px 6px;
+    font-size: 8px;
+    letter-spacing: .3px;
+  }
+}
