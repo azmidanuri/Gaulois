@@ -285,6 +285,22 @@ Deno.serve(async (request) => {
       return new Response(imageResponse.body, { status: 200, headers });
     }
 
+    // Cloudflare calls this lightweight endpoint before every cache lookup.
+    // Access is revalidated on every request, including cache hits.
+    if (action === "authorize-image") {
+      if (!signingSecret) throw new Error("Image proxy signing secret is not configured.");
+      let signed: any;
+      try { signed = await verifyPayload(String(body.token || ""), signingSecret); }
+      catch { return json({ error: "Image link is invalid." }, 401); }
+      if (signed.exp <= Math.floor(Date.now() / 1000)) {
+        return json({ error: "Image link expired." }, 401);
+      }
+      if (!await canViewAsset(admin, signed.uid, signed.asset)) {
+        return json({ error: "Not authorised." }, 403);
+      }
+      return json({ asset_id: signed.asset });
+    }
+
     const auth = request.headers.get("Authorization") || "";
     const bearer = auth.replace(/^Bearer\s+/i, "");
     if (!bearer) return json({ error: "Sign in is required." }, 401);
