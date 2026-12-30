@@ -84,7 +84,7 @@ export default {
     }
 
     const cacheHeaders = new Headers(origin.headers);
-    cacheHeaders.set("Cache-Control", "public, max-age=0, s-maxage=" + IMAGE_TTL_SECONDS);
+    cacheHeaders.set("Cache-Control", "public, max-age=" + IMAGE_TTL_SECONDS);
     cacheHeaders.set("X-Content-Type-Options", "nosniff");
     cacheHeaders.set("Access-Control-Allow-Origin", "*");
     const cacheable = new Response(origin.body, { status: origin.status, headers: cacheHeaders });
