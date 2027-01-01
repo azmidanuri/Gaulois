@@ -10,6 +10,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   const fixturePageSize = 5;
   let selectedId = '';
   let selectedAgeGroup = 'U8';
+  let showArchived = false;
   const ageGroups = ['U8', 'U9', 'U10', 'U11', 'U12', 'U15'];
   let loadingError = '';
 
@@ -79,10 +80,10 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   async function load() {
     loadingError = '';
-    const [competitionResult] = await Promise.all([
-      supabase.from('syl_competitions').select('*').eq('is_active', true)
-        .order('age_group').order('division').order('season', { ascending: false })
-    ]);
+    let competitionQuery = supabase.from('syl_competitions').select('*');
+    if (!canManage() || !showArchived) competitionQuery = competitionQuery.eq('is_active', true);
+    const competitionResult = await competitionQuery
+      .order('age_group').order('division').order('season', { ascending: false });
     if (competitionResult.error) throw competitionResult.error;
     competitions = competitionResult.data || [];
     const ageCompetitions = competitions.filter(c => String(c.age_group).toUpperCase() === selectedAgeGroup);
@@ -177,7 +178,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   function competitionOptions() {
     return competitions.filter(c => String(c.age_group).toUpperCase() === selectedAgeGroup).map(c =>
       '<option value="' + esc(c.id) + '" ' + (String(c.id) === String(selectedId) ? 'selected' : '') + '>' +
-      esc(c.division + ' · ' + c.season) + '</option>'
+      esc(c.division + ' · ' + c.season + (c.is_active ? '' : ' · ARCHIVED')) + '</option>'
     ).join('');
   }
 
@@ -231,6 +232,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   function staffPanel() {
     if (!canManage()) return '';
     const c = activeCompetition();
+    if (c && !c.is_active) return '<section class="ls-admin"><div class="ls-archive-notice"><strong>Archived season — read-only</strong><span>Historical standings and results are preserved. Create or select an active season to make changes.</span></div></section>';
     const editingMatch = editingMatchId
       ? matches.find(m => String(m.id) === String(editingMatchId))
       : null;
@@ -292,12 +294,13 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
       '<header class="ls-hero"><div><span class="ls-kicker">GAULOIS AERION ACADEMY</span><h2>LEAGUE CENTRE</h2>' +
       '<p>Singapore Youth League · Competition tables and results</p></div><span class="ls-hero-icon">🏆</span></header>' +
       ageGroupNavigation() +
+      (canManage() ? '<div class="ls-season-filter"><button type="button" class="ls-fixture-page-btn" data-ls-toggle-archived aria-pressed="' + showArchived + '">' + (showArchived ? 'Hide archived seasons' : 'Show archived seasons') + '</button></div>' : '') +
       (competitions.some(item => String(item.age_group).toUpperCase() === selectedAgeGroup) ? '<section class="ls-competition-picker"><label for="ls-competition">Select ' + selectedAgeGroup + ' competition</label>' +
         '<select id="ls-competition">' + competitionOptions() + '</select></section>' : '') +
-      (c ? '<section class="ls-competition-title"><div><span class="ls-kicker">' + esc(c.season) + ' SEASON</span>' +
+      (c ? '<section class="ls-competition-title ' + (c.is_active ? '' : 'ls-archived-competition') + '"><div><span class="ls-kicker">' + esc(c.season) + ' SEASON' + (c.is_active ? '' : ' · ARCHIVED') + '</span>' +
         '<h3>' + esc(c.age_group + ' ' + c.division) + '</h3><p>League table</p></div>' +
         '<div class="ls-competition-actions"><span class="ls-source-tag">SYL</span>' +
-        (canManage() ? '<button type="button" class="ls-delete-competition" data-ls-delete-competition>Delete competition</button>' : '') +
+        (canManage() && c.is_active ? '<button type="button" class="ls-delete-competition" data-ls-delete-competition>Delete competition</button>' : '') +
         '</div></section>' +
         '<section class="ls-standings-card"><div class="ls-card-heading"><div><h3>Standings</h3><p>Ranked by points per game, then actual points, then head-to-head</p></div>' +
         '<span class="ls-team-count">' + standings.length + ' teams</span></div>' + standingsTable() +
@@ -347,6 +350,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const season = String(data.get('season') || '').trim();
     const source_url = String(data.get('source_url') || '').trim() || null;
     if (!age_group || !division || !season) return showMessage('Complete the age group, division and season.');
+    const duplicate = competitions.find(c => String(c.age_group).toUpperCase() === age_group && String(c.division).toLowerCase() === division.toLowerCase() && String(c.season).toLowerCase() === season.toLowerCase());
+    if (duplicate) return showMessage('That age group, division and season already exists. Select it from the competition list instead.');
     const { data: created, error } = await supabase.from('syl_competitions').insert({ age_group, division, season, source_url, created_by: (await supabase.auth.getUser()).data.user?.id }).select('id').single();
     if (error) return showMessage('Unable to create competition: ' + error.message);
     selectedAgeGroup = age_group;
@@ -543,6 +548,15 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
     const deleteButton = event.target?.closest('[data-ls-delete-competition]');
     if (deleteButton) {
       await deleteCompetition();
+      return;
+    }
+    const archiveToggle = event.target?.closest('[data-ls-toggle-archived]');
+    if (archiveToggle) {
+      if (!canManage()) return;
+      showArchived = !showArchived;
+      selectedId = '';
+      fixturePage = 0;
+      await rootRefresh();
       return;
     }
     const ageButton = event.target?.closest('[data-ls-age-group]');
