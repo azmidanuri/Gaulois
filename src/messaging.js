@@ -1,4 +1,4 @@
-export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, icon, header, showMessage, refreshNotifications }) {
+export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, icon, header, showMessage, refreshNotifications, navigate }) {
   let inbox = []
   let directory = []
   let selectedId = null
@@ -239,7 +239,10 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
             <h1>Messages</h1>
             <p>Private conversations between parents and academy staff.</p>
           </div>
-          <button type="button" class="primary-btn" data-ga-message-action="new">${icon('plus', 17)} New message</button>
+          <div class="ga-message-page-actions">
+            <button type="button" class="secondary-btn ga-message-home-button" data-ga-message-action="home">${icon('back', 17)} Back to Homepage</button>
+            <button type="button" class="primary-btn" data-ga-message-action="new">${icon('plus', 17)} New message</button>
+          </div>
         </div>
         <div class="ga-message-summary">
           <span>${icon('mail', 18)} <strong>${inbox.length}</strong> conversations</span>
@@ -305,7 +308,9 @@ export function initMessagingPortal({ supabase, root, getUser, getProfile, esc, 
     if (!target) return
     const action = target.dataset.gaMessageAction
     try {
-      if (action === 'new') {
+      if (action === 'home') {
+        if (navigate) await navigate('home')
+      } else if (action === 'new') {
         await loadDirectory()
         showDirectory = true
         renderContent()
