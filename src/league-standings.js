@@ -202,11 +202,12 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   function standingsTable() {
+    const editable = canManage() && Boolean(activeCompetition()?.is_active);
     const rows = sortedStandings();
     if (!rows.length) return '<div class="ls-empty"><strong>No standings entered yet</strong><span>Add teams below or enter match results to populate the table.</span></div>';
     return '<div class="ls-table-scroll"><table class="ls-table"><thead><tr>' +
       '<th>Pos</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th>' +
-      (canManage() ? '<th>Team actions</th>' : '') +
+      (editable ? '<th>Team actions</th>' : '') +
       '</tr></thead><tbody>' + rows.map((r, i) => {
         const ga = /gaulois aerion/i.test(r.team_name);
         return '<tr class="' + (ga ? 'ls-gaulois-row' : '') + '">' +
@@ -215,7 +216,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
           '<td>' + num(r.played) + '</td><td>' + num(r.won) + '</td><td>' + num(r.drawn) + '</td><td>' + num(r.lost) + '</td>' +
           '<td>' + num(r.goals_for) + '</td><td>' + num(r.goals_against) + '</td><td>' + num(r.goal_difference) + '</td>' +
           '<td class="ls-points">' + num(r.points) + '</td>' +
-          (canManage() ? '<td class="ls-team-actions"><button type="button" class="ls-fixture-page-btn" data-ls-rename-team="' + esc(r.team_name) + '">Rename</button><button type="button" class="ls-fixture-page-btn ls-team-remove" data-ls-remove-team="' + esc(r.team_name) + '">Remove</button></td>' : '') +
+          (editable ? '<td class="ls-team-actions"><button type="button" class="ls-fixture-page-btn" data-ls-rename-team="' + esc(r.team_name) + '">Rename</button><button type="button" class="ls-fixture-page-btn ls-team-remove" data-ls-remove-team="' + esc(r.team_name) + '">Remove</button></td>' : '') +
           '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -257,7 +258,8 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
   }
 
   function matchesPanel() {
-    if (!matches.length) return '<section class="ls-matches"><h3>Fixtures & results</h3><div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div></section>';
+    const editable = canManage() && Boolean(activeCompetition()?.is_active);
+    if (!matches.length return '<section class="ls-matches"><h3>Fixtures & results</h3><div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div></section>';
     const pageCount = Math.ceil(matches.length / fixturePageSize);
     fixturePage = Math.min(Math.max(fixturePage, 0), pageCount - 1);
     const start = fixturePage * fixturePageSize;
@@ -271,7 +273,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
         '</b><strong>' + esc(displayTeamName(m.away_team)) + '</strong></div>' +
         '<span class="ls-match-status">' + (complete ? 'RESULT' : 'UPCOMING') + '</span>' +
         (m.academy_fixture_id ? '<span class="ls-match-status">ACADEMY FIXTURE LINKED</span>' : '') +
-        (canManage() ? '<div class="ls-match-actions"><button type="button" class="ls-fixture-page-btn" data-ls-edit-match="' + esc(m.id) + '">Edit</button>' +
+        (editable ? '<div class="ls-match-actions"><button type="button" class="ls-fixture-page-btn" data-ls-edit-match="' + esc(m.id) + '">Edit</button>' +
           '<button type="button" class="ls-fixture-page-btn" data-ls-delete-match="' + esc(m.id) + '">Delete</button></div>' : '') +
         '</article>';
     }).join('');
