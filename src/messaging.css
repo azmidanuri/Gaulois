@@ -2,6 +2,8 @@
 .ga-messaging-title-row { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin:24px 0 18px; }
 .ga-messaging-title-row h1 { margin:5px 0 6px; font-size:clamp(28px,4vw,36px); color:var(--text,#17243a); }
 .ga-messaging-title-row p { margin:0; color:var(--muted,#6b7280); }
+.ga-message-page-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; }
+.ga-message-home-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; }
 .ga-message-summary { display:flex; align-items:center; flex-wrap:wrap; gap:10px 22px; padding:13px 16px; border:1px solid var(--border,#e5e7eb); border-radius:14px; background:var(--card,#fff); margin-bottom:16px; color:var(--muted,#64748b); font-size:13px; }
 .ga-message-summary span { display:inline-flex; align-items:center; gap:7px; }
 .ga-message-summary strong { color:var(--text,#17243a); }
@@ -55,6 +57,9 @@
   .ga-messaging-title-row { align-items:center; margin:17px 0 13px; }
   .ga-messaging-title-row h1 { font-size:27px; }
   .ga-messaging-title-row p { font-size:12px; max-width:230px; }
+  .ga-message-page-actions { gap:6px; }
+  .ga-message-home-button { padding:9px 10px; font-size:11px; }
+  .ga-messaging-title-row .primary-btn { padding:9px 10px; font-size:11px; }
   .ga-messaging-title-row .primary-btn { padding:10px 11px; font-size:12px; white-space:nowrap; }
   .ga-message-summary { padding:10px 12px; gap:8px 14px; font-size:11px; }
   .ga-message-workspace { display:block; min-height:570px; max-height:calc(100dvh - 270px); position:relative; }
