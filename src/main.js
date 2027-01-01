@@ -81,7 +81,11 @@ const messagingPortal = initMessagingPortal({
   icon,
   header,
   showMessage,
-  refreshNotifications: () => notificationCenter.refresh()
+  refreshNotifications: () => notificationCenter.refresh(),
+  navigate: async page => {
+    currentPage = page
+    await render()
+  }
 })
 
 const trialPortal = initTrialPortal({
