@@ -259,7 +259,7 @@ export function initLeagueStandings({ supabase, canManage, esc, formatDate, show
 
   function matchesPanel() {
     const editable = canManage() && Boolean(activeCompetition()?.is_active);
-    if (!matches.length return '<section class="ls-matches"><h3>Fixtures & results</h3><div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div></section>';
+    if (!matches.length) return '<section class="ls-matches"><h3>Fixtures & results</h3><div class="ls-empty ls-empty-compact">No fixtures or results have been added for this competition.</div></section>';
     const pageCount = Math.ceil(matches.length / fixturePageSize);
     fixturePage = Math.min(Math.max(fixturePage, 0), pageCount - 1);
     const start = fixturePage * fixturePageSize;
