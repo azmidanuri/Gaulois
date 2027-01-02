@@ -323,7 +323,7 @@ Deno.serve(async (request) => {
       if (!signingSecret) throw new Error("Image proxy signing secret is not configured.");
       const assetId = String(body.asset_id || "");
       if (!await canViewAsset(admin, userId, assetId)) return json({ error: "You do not have access to this match photo." }, 403);
-      const token = await signPayload({ uid: userId, asset: assetId, exp: Math.floor(Date.now() / 1000) + 300 }, signingSecret);
+      const token = await signPayload({ uid: userId, asset: assetId, exp: Math.floor(Date.now() / 1000) + 24 * 60 * 60 }, signingSecret);
       return json({ image_url: supabaseUrl + "/functions/v1/u12-drive-media?action=image&token=" + encodeURIComponent(token) });
     }
 
