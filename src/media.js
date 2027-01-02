@@ -27,12 +27,20 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     if(selected){photoAgeGroup=groupOf(selected.age_group);photoFixtureId=String(selected.id)}
     if(photoFixtureId&&!fixtures.some(f=>String(f.id)===String(photoFixtureId)))photoFixtureId=''
   }
+  async function getPhotoImageUrl(assetId){
+    const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:assetId}})
+    if(error||data?.error||!data?.image_url)return null
+    try{
+      const signedUrl=new URL(data.image_url),token=signedUrl.searchParams.get('token')
+      return token?'https://gaulois-cache.gaulois.workers.dev/image?token='+encodeURIComponent(token):null
+    }catch{return null}
+  }
   async function loadPhotos(){
     let q=supabase.from('media_assets').select('id,fixture_id,player_id,title,description,mime_type,is_published,recorded_on,created_at,fixtures(opponent,fixture_date,age_group,home_score,away_score)').order('created_at',{ascending:false})
     if(selectedFixtureId&&!isAdmin())q=q.eq('fixture_id',selectedFixtureId)
     const {data,error}=await q;if(error)throw error
     const rows=(data||[]).filter(a=>a.fixtures&&allowedGroups().includes(groupOf(a.fixtures.age_group))&&(isAdmin()||allowedTeams().includes(a.fixtures.age_group))&&(isAdmin()||selectedAgeGroup==='all'||groupOf(a.fixtures.age_group)===selectedAgeGroup))
-    photos=await Promise.all(rows.map(async a=>{const {data:d,error:e}=await supabase.functions.invoke('u12-drive-media',{body:{action:'image-token',asset_id:a.id}});let imageUrl=null;if(!e&&!d?.error&&d?.image_url){try{const signedUrl=new URL(d.image_url);const token=signedUrl.searchParams.get('token');if(token)imageUrl='https://gaulois-cache.gaulois.workers.dev/image?token='+encodeURIComponent(token)}catch{imageUrl=null}}return {...a,imageUrl}}))
+    photos=await Promise.all(rows.map(async a=>({...a,imageUrl:await getPhotoImageUrl(a.id)})))
   }
   async function loadVideos(){
     const {data,error}=await supabase.from('videos').select('*').order('recorded_on',{ascending:false}).order('created_at',{ascending:false})
@@ -70,7 +78,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
   }
   function photoCard(a){
     const f=a.fixtures||{}
-    return `<article class="media-card">${a.imageUrl?`<a class="media-image-link" href="${esc(a.imageUrl)}" target="_blank" rel="noopener"><img src="${esc(a.imageUrl)}" alt="${esc(a.title)}" loading="lazy"></a>`:'<div class="media-image-placeholder">Photo preview unavailable</div>'}
+    return `<article class="media-card">${a.imageUrl?`<a class="media-image-link" href="${esc(a.imageUrl)}" target="_blank" rel="noopener"><img data-media-photo-id="${esc(a.id)}" data-media-photo-retried="false" src="${esc(a.imageUrl)}" alt="${esc(a.title)}" loading="lazy"></a>`:`<div class="media-image-placeholder">Photo preview unavailable <button class="secondary-btn" data-media-action="retry-photo" data-id="${esc(a.id)}" type="button">Retry preview</button></div>`}
       <div class="media-card-body"><div class="media-meta"><span>${esc(f.age_group||'')}</span><span>${esc(a.recorded_on||'')}</span></div><h3>${esc(a.title)}</h3><p class="media-context">${esc(f.opponent||'Match photo')}</p>${a.description?`<p>${esc(a.description)}</p>`:''}
       ${isAdmin()?`<div class="media-admin-actions"><button class="secondary-btn" data-media-action="toggle-photo" data-id="${esc(a.id)}">${a.is_published?'Hide from parents':'Publish to parents'}</button><button class="delete-btn" data-media-action="remove-photo" data-id="${esc(a.id)}">Remove</button></div>`:''}</div></article>`
   }
@@ -179,6 +187,18 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
     else if(e.target?.id==='media-video-drive-fixture'){videoDriveFixtureId=e.target.value}
   })
   root.addEventListener('submit',async e=>{if(e.target?.id==='media-video-form')try{await saveVideo(e)}catch(err){showMessage(err.message||'The video could not be saved.')}})
+  root.addEventListener('error',async e=>{
+    const img=e.target?.closest?.('img[data-media-photo-id]')
+    if(!img)return
+    const assetId=img.dataset.mediaPhotoId
+    if(img.dataset.mediaPhotoRetried!=='true'){
+      img.dataset.mediaPhotoRetried='true'
+      const refreshed=await getPhotoImageUrl(assetId)
+      if(refreshed){img.src=refreshed;img.closest('a').href=refreshed;return}
+    }
+    const link=img.closest('a')
+    if(link)link.outerHTML='<div class="media-image-placeholder">Photo preview unavailable <button class="secondary-btn" data-media-action="retry-photo" data-id="'+esc(assetId)+'" type="button">Retry preview</button></div>'
+  },true)
   root.addEventListener('click',async e=>{
     const b=e.target.closest('[data-media-action]');if(!b)return
     const a=b.dataset.mediaAction
@@ -204,6 +224,7 @@ export function initMediaPortal({supabase,root,getUser,getProfile,getVisiblePlay
       else if(a==='sync-photos'){if(!isAdmin())throw new Error('Only administrators can connect match folders.');const fid=root.querySelector('#media-photo-fixture')?.value,folder=root.querySelector('#media-drive-folder')?.value.trim(),chosen=fixtureFor(fid);if(!photoAgeGroup||!fid||!chosen||groupOf(chosen.age_group)!==photoAgeGroup||!folder)throw new Error('Select an age group, its fixture, and paste the Google Drive folder link.');b.disabled=true;b.textContent='Syncing…';const {data,error}=await supabase.functions.invoke('u12-drive-media',{body:{action:'sync',fixture_id:fid,drive_folder_url:folder}});if(error){let detail='';try{const response=error.context;if(response&&typeof response.clone==='function'){const payload=await response.clone().json();detail=payload?.error||payload?.message||''}}catch{}throw new Error(detail||error.message||'The photo sync request failed. Check the selected age-group folder and Google Drive permissions.')}if(data?.error)throw new Error(data.error);selectedFixtureId=fid;selectedAgeGroup=groupOf(fixtures.find(f=>String(f.id)===String(fid))?.age_group)||'all';showMessage(`Connected ${data.folder_name}. Scanned ${data.scanned} images; added ${data.added} hidden; already listed ${data.existing}.`);await render()}
       else if(a==='publish-all-photos'){if(!isAdmin())throw new Error('Only administrators can publish photos.');if(!selectedFixtureId)throw new Error('Select a matchday first.');const hidden=photos.filter(p=>String(p.fixture_id)===String(selectedFixtureId)&&!p.is_published);if(!hidden.length)return;if(!confirm(`Publish all ${hidden.length} hidden photos for this matchday to eligible parents?`))return;b.disabled=true;b.textContent='Publishing…';const {error}=await supabase.from('media_assets').update({is_published:true}).eq('fixture_id',selectedFixtureId).eq('is_published',false);if(error)throw error;showMessage(`Published ${hidden.length} photos for this matchday.`);await render()}
       else if(a==='publish-all-videos'){if(!isAdmin())throw new Error('Only administrators can publish videos.');if(!selectedFixtureId)throw new Error('Select a matchday first.');const hidden=videos.filter(v=>String(v.fixture_id)===String(selectedFixtureId)&&v.drive_file_id&&!v.is_published);if(!hidden.length)return;if(!confirm(`Publish all ${hidden.length} hidden Google Drive videos for this matchday to eligible parents?`))return;b.disabled=true;b.textContent='Publishing…';const {error}=await supabase.from('videos').update({is_published:true}).eq('fixture_id',selectedFixtureId).not('drive_file_id','is',null).eq('is_published',false);if(error)throw error;showMessage(`Published ${hidden.length} Google Drive videos for this matchday.`);await render()}
+      else if(a==='retry-photo'){const item=photos.find(x=>String(x.id)===String(b.dataset.id));if(!item)return;b.disabled=true;b.textContent='Retrying…';item.imageUrl=await getPhotoImageUrl(item.id);if(!item.imageUrl)throw new Error('The photo could not be retrieved. Check your access and try again.');root.innerHTML=markup()}
       else if(a==='toggle-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item)return;const {error}=await supabase.from('media_assets').update({is_published:!item.is_published}).eq('id',item.id);if(error)throw error;await render()}
       else if(a==='remove-photo'){if(!isAdmin())return;const item=photos.find(x=>x.id===b.dataset.id);if(!item||!confirm(`Remove "${item.title}" from the portal? The Drive original remains untouched.`))return;const {error}=await supabase.from('media_assets').delete().eq('id',item.id);if(error)throw error;await render()}
     }catch(err){showMessage(err.message||'Media action failed.');if(a==='sync-photos')await render()}
